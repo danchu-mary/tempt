@@ -1,5 +1,8 @@
 # How Smooth works
 
+> 이 문서는 StellaDesk의 바탕인 [Smooth](https://github.com/fursonek/smooth)의 설계 문서이며, 원문 그대로 둡니다. StellaDesk에도 그대로 적용됩니다.
+> 본문의 `smooth`는 이제 `stelladesk`입니다. StellaDesk가 추가한 내용은 맨 끝에 있습니다.
+
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
 
 ## Rules
@@ -295,3 +298,12 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
 - Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.
+
+## StellaDesk가 추가한 것
+
+- `core/stella.rs`는 스텔라이브 멤버를 알고, 치지직의 응답을 해석하고, 누구를 먼저 보여 줄지 정합니다. 테스트가 있습니다.
+- `shell/stella.rs`는 멤버의 로고를 찾습니다. 사용자가 `logos`에 넣은 파일이 먼저이고, 없으면 일주일 동안 보관하는 채널 그림을 씁니다.
+- `Stella` 섬은 최애의 로고가 들어가는 둥근 섬입니다. 알약에는 `Pill::Live` 상태가 하나 늘었고, 둘 중 어느 것을 눌러도
+  멤버 목록(`What::Widget(Island::Stella)`)이 열립니다.
+- 방송 표시를 켜 둔 동안에만 스레드 하나가 1분에 한 번 멤버별로 치지직에 묻습니다(`jobs::stella`). 치지직에는 방송 시작을
+  알려 주는 수단이 없어서 주기적으로 확인합니다. 규칙 2에서 벗어나는 부분은 이것뿐입니다.

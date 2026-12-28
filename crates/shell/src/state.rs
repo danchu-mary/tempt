@@ -281,6 +281,8 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    /// 해당 멤버의 방송
+    Live(String),
 }
 
 /// What is known about new versions.
@@ -342,6 +344,8 @@ pub enum Pill {
     Media,
     /// When it starts, and its title.
     Next(i64, String),
+    /// 해당 멤버 방송 중
+    Live(String),
     Idle,
 }
 
@@ -408,6 +412,10 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    /// 멤버별 최근 방송 상태
+    pub lives: BTreeMap<String, smooth_core::stella::Live>,
+    /// 최애 로고의 색
+    pub oshi_tint: Option<Color>,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -493,6 +501,8 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            lives: Default::default(),
+            oshi_tint: None,
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],
@@ -591,8 +601,18 @@ impl State {
             own
         }
     }
+    /// 방송 중인 멤버, 먼저 보일 순서
+    pub fn on_air(&self) -> Vec<smooth_core::stella::Member> {
+        if !self.cfg.stella.live || self.lives.values().all(|l| !l.open) {
+            return vec![];
+        }
+        let all = self.cfg.stella.members();
+        smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.oshi).into_iter().cloned().collect()
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
+        let playing = self.track.as_ref().is_some_and(|t| t.playing);
+        let live = self.on_air().into_iter().next().filter(|_| self.cfg.stella.over_music || !playing);
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
@@ -606,7 +626,9 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if let Some(m) = live {
+            Pill::Live(m.id)
+        } else if playing {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
@@ -697,6 +719,38 @@ mod tests {
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
         }
         assert!(st.agenda(d.add(2)).is_empty());
+    }
+    #[test]
+    fn the_pill_shows_who_is_on_air() {
+        use smooth_core::stella::Live;
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let on = |viewers| Live { open: true, viewers, ..Default::default() };
+        assert_eq!(st.pill(), Pill::Idle);
+        st.lives = [("rin".to_string(), on(900)), ("tabi".to_string(), on(100)), ("yuni".to_string(), Live::default())].into();
+        assert_eq!(st.pill(), Pill::Live("rin".into()));
+        st.cfg.stella.oshi = "tabi".into();
+        assert_eq!(st.pill(), Pill::Live("tabi".into()));
+        // 음악 우선 여부는 설정에 따름
+        st.track = Some(os::media::Track {
+            app: String::new(),
+            title: "Song".into(),
+            artist: String::new(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 0.0,
+            at: Instant::now(),
+            can_next: false,
+            can_prev: false,
+            can_seek: false,
+            sources: 1,
+        });
+        assert_eq!(st.pill(), Pill::Live("tabi".into()));
+        st.cfg.stella.over_music = false;
+        assert_eq!(st.pill(), Pill::Media);
+        st.track = None;
+        st.cfg.stella.live = false;
+        assert_eq!(st.pill(), Pill::Idle);
     }
     #[test]
     fn the_pill_shows_events_of_your_own() {

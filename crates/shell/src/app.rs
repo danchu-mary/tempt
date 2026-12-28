@@ -69,6 +69,8 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    /// 방송 여부 확인
+    Stella,
     Limits,
     Agents,
     /// Is there a new version?
@@ -351,7 +353,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -672,6 +674,19 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Stella => {
+                if self.st.cfg.stella.live {
+                    jobs::stella(&self.link, self.st.cfg.stella.members());
+                    self.after(Tick::Stella, 60_000);
+                }
+                // 못 받은 로고는 다시 요청
+                let mut icons = self.st.icons.borrow_mut();
+                let n = icons.len();
+                icons.retain(|k, v| v.is_some() || !k.starts_with(smooth_core::stella::PICTURE));
+                if icons.len() != n {
+                    self.dirty |= topic::STELLA;
+                }
+            }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
@@ -773,7 +788,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1024,8 +1039,17 @@ impl App {
                 if st.icons.borrow().len() > 500 {
                     st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
                 }
+                // 최애 로고에서 강조색 추출
+                let tint = p.as_ref().filter(|_| st.cfg.stella.favourite().is_some_and(|m| m.picture() == k)).map(|p| smooth_core::color::accent(&p.rgba()));
                 st.icons.borrow_mut().insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
                 self.dirty |= topic::ICONS;
+                if let Some(tint) = tint.filter(|t| *t != st.oshi_tint) {
+                    st.oshi_tint = tint;
+                    if st.cfg.stella.accent {
+                        self.look();
+                        self.restyle();
+                    }
+                }
             }
             Msg::Apps(v) => {
                 if st.apps == v {
@@ -1111,6 +1135,17 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::Lives(v) => {
+                // 응답 없는 멤버는 이전 상태 유지
+                let mut now = st.lives.clone();
+                now.extend(v);
+                let news = smooth_core::stella::started(&st.lives, &now);
+                if now != st.lives {
+                    st.lives = now;
+                    self.dirty |= topic::STELLA | topic::PILL;
+                }
+                self.went_live(news);
+            }
             Msg::Limits(accounts, found) => {
                 if st.found.codex_since != found.codex_since {
                     // A new account's lower usage is not a reset of the previous plan.
@@ -1187,7 +1222,7 @@ impl App {
             "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
             c => Color::parse(c),
         };
-        let accent = accent.unwrap_or(self.st.accent);
+        let accent = accent.or(self.st.oshi_tint.filter(|_| cfg.stella.accent && !cfg.stella.oshi.is_empty())).unwrap_or(self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -1726,6 +1761,7 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::Stella) => self.later(Tick::Stella, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1865,6 +1901,19 @@ impl App {
         if self.st.cfg.alerts.in_pill && !self.quiet() {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.dirty |= topic::NOTES;
+        }
+    }
+    /// 방송 시작 알림, 최애 우선
+    fn went_live(&mut self, ids: Vec<String>) {
+        if ids.is_empty() || !self.st.cfg.stella.notify || !self.st.cfg.alerts.in_pill || self.quiet() {
+            return;
+        }
+        let oshi = &self.st.cfg.stella.oshi;
+        let Some(m) = self.st.cfg.stella.members().into_iter().filter(|m| ids.contains(&m.id)).min_by_key(|m| m.id != *oshi) else { return };
+        let title = self.st.lives.get(&m.id).map_or(String::new(), |l| l.title.clone());
+        self.say(&tr("{} is on air").replace("{}", &m.name), &title);
+        if let Some(t) = &mut self.st.toast {
+            t.to = To::Live(m.id);
         }
     }
     /// A message of our own.
@@ -2034,8 +2083,8 @@ impl App {
         self.after(Tick::Clean, 40_000);
         let own = own.to_string();
         match news {
-            Some(News::Updated) => self.say_update(&tr("Smooth is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("Smooth {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+            Some(News::Updated) => self.say_update(&tr("StellaDesk is now {}").replace("{}", &own), tr("Click to see what is new")),
+            Some(News::Failed(v)) => self.say_update(&tr("StellaDesk {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             None => {}
         }
     }
@@ -2080,7 +2129,7 @@ impl App {
             if looking {
                 return;
             }
-            self.say_update(&tr("Smooth {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+            self.say_update(&tr("StellaDesk {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
     /// A timer goes on in the next copy.
@@ -2166,6 +2215,22 @@ impl App {
         if now.general.updates && !was.general.updates {
             self.look_for_update();
         }
+        if was.stella.oshi != now.stella.oshi || was.stella.accent != now.stella.accent || was.stella.members != now.stella.members {
+            // 강조색을 위해 로고 다시 읽기
+            self.st.oshi_tint = None;
+            if let Some(m) = now.stella.favourite() {
+                self.st.icons.borrow_mut().remove(&m.picture());
+            }
+            self.look();
+            self.restyle();
+        }
+        if was.stella.live != now.stella.live || was.stella.members != now.stella.members {
+            self.st.lives.clear();
+            self.later(Tick::Stella, 0);
+        }
+        if was.stella != now.stella {
+            self.dirty |= topic::STELLA | topic::PILL | topic::ICONS;
+        }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
             self.later(Tick::Github, 0);
@@ -2237,10 +2302,10 @@ impl App {
     }
 }
 
-/// Whether Smooth should step aside for a game.
+/// Whether StellaDesk should step aside for a game.
 /// While already stepped aside, keep hands off as long as a native Windows shell overlay (Start
 /// menu, Search, Task View) holds foreground focus so a second `Win` press closes the native menu
-/// instead of opening Smooth's bar and Start menu underneath it.
+/// instead of opening StellaDesk's bar and Start menu underneath it.
 fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: bool, front_is_shell_overlay: bool) -> bool {
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
 }

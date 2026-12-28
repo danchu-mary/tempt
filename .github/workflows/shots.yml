@@ -1,0 +1,36 @@
+# 실제 Windows에서 StellaDesk를 띄워 화면을 찍습니다. 그림은 shots 아티팩트로 올라갑니다.
+name: shots
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: shots-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release --locked -p smooth-shell
+      - run: ./.github/shots.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots

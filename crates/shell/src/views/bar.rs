@@ -9,6 +9,7 @@ use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
+use smooth_core::stella::{count, Member};
 use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
@@ -79,6 +80,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Stella => Some(if s.detail.is_empty() { s.label.clone() } else { s.detail.clone() }),
             _ => None,
         };
     }
@@ -102,6 +104,11 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Stella => st.cfg.stella.favourite().map_or(String::new(), |m| match on_air(st, &m.id) {
+            Some(l) if !l.title.is_empty() => format!("{}: {}", m.name, l.title),
+            Some(_) => format!("{}: {}", m.name, tr("On air")),
+            None => m.name,
+        }),
         _ => String::new(),
     }
 }
@@ -119,6 +126,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
+                        To::Live(id) => member(st, id).map_or(Act::None, |m| Act::Url(m.page(true))),
                     },
                 )
             }
@@ -129,6 +137,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
+            Pill::Live(id) => {
+                let title = on_air(st, &id).map_or(String::new(), |l| l.title.clone());
+                (format!("{}: {}", member(st, &id)?.name, if title.is_empty() { tr("On air") } else { &title }), Act::Toggle(What::Widget(Island::Stella)))
+            }
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -140,7 +152,46 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
+        Island::Stella => Some((super::settings::island_name(i).into(), Act::Toggle(What::Widget(i)))),
         Island::Status | Island::Apps | Island::Tray => None,
+    }
+}
+
+/// id로 멤버 찾기
+pub fn member(st: &State, id: &str) -> Option<Member> {
+    st.cfg.stella.members().into_iter().find(|m| m.id == id)
+}
+/// 멤버의 진행 중인 방송
+pub fn on_air<'a>(st: &'a State, id: &str) -> Option<&'a smooth_core::stella::Live> {
+    st.lives.get(id).filter(|l| l.open && st.cfg.stella.live)
+}
+/// 둥근 멤버 로고, 없으면 이름 첫 글자
+pub fn face(ui: &Ui, m: &Member, r: Rect) {
+    if !ui.p.sees(r) {
+        return;
+    }
+    match ui.st.icon(&m.picture()) {
+        Some(b) => ui.p.image(&b, r, r.h / 2.0, 1.0),
+        None => {
+            ui.p.fill(r, r.h / 2.0, ui.c.track);
+            let l: String = m.name.chars().next().unwrap_or('?').to_uppercase().collect();
+            ui.p.text(&l, r, Ui::style(r.h * 0.46, 600, ui.c.dim, Align::Center));
+        }
+    }
+}
+/// 로고 오른쪽 아래 방송 표시 점
+pub fn live_dot(ui: &Ui, r: Rect) {
+    let (x, y, k) = (r.right() - r.h * 0.13, r.bottom() - r.h * 0.13, (r.h * 0.15).clamp(3.5, 5.5));
+    ui.p.circle(x, y, k + 1.6, ui.c.solid);
+    ui.p.circle(x, y, k, ui.c.bad);
+}
+/// 로고 섬: 최애 로고, 없으면 별
+fn logo(ui: &mut Ui, r: Rect) {
+    let Some(m) = ui.st.cfg.stella.favourite() else { return ui.p.icon(g::STAR, r, 18.0, ui.c.accent) };
+    let r = r.center(r.h - 6.0, r.h - 6.0);
+    face(ui, &m, r);
+    if on_air(ui.st, &m.id).is_some() {
+        live_dot(ui, r);
     }
 }
 
@@ -268,6 +319,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::Stella => return f.add(H, logo),
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -618,6 +670,33 @@ fn pill(f: &mut Flow, st: &State) {
             f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
             f.gap(16.0);
         }
+        Pill::Live(id) => {
+            let Some(m) = member(st, &id) else { return };
+            let l = st.lives.get(&id).cloned().unwrap_or_default();
+            let more = st.on_air().len().saturating_sub(1);
+            f.gap(8.0);
+            f.add(30.0, |ui, r| {
+                let r = r.center(30.0, 30.0);
+                face(ui, &m, r);
+                live_dot(ui, r);
+            });
+            f.gap(10.0);
+            let title = if l.title.is_empty() { tr("On air").to_string() } else { l.title.clone() };
+            let w = f.sh.measure(&m.name, 13.0, 600, None).0.max(f.sh.measure(&title, 11.5, 400, None).0).ceil() + 2.0;
+            f.add(w.clamp(60.0, 230.0), |ui, r| {
+                ui.text(&m.name, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&title, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            f.gap(12.0);
+            f.icon(g::PEOPLE, 12.0, c.faint);
+            f.gap(4.0);
+            f.text(&count(l.viewers), 12.5, 600, c.dim);
+            if more > 0 {
+                f.gap(9.0);
+                f.text(&format!("+{more}"), 12.5, 600, c.accent);
+            }
+            f.gap(16.0);
+        }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
             let left = t.left().as_secs_f32();
@@ -650,9 +729,18 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
+            let Some(Toast { note: n, to, .. }) = &st.toast else { return };
+            let who = match to {
+                To::Live(id) => member(st, id),
+                _ => None,
+            };
             f.gap(16.0);
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+                _ if who.is_some() => {
+                    let r = r.center(34.0, 34.0);
+                    face(ui, who.as_ref().unwrap(), r);
+                    live_dot(ui, r);
+                }
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
                 Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
                 None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),

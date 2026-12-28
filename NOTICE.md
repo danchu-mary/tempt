@@ -1,0 +1,32 @@
+# 고지
+
+StellaDesk는 Windows 11용 셸인 **Smooth**를 수정한 프로그램입니다.
+
+- 원저작물: Smooth, 저작권 © Smooth 기여자, <https://github.com/fursonek/smooth>
+- 가져온 시점: 버전 0.6.0, 커밋 `f8599a8`, 2026-12-28
+- 원저작물의 라이선스: GNU General Public License 버전 3(`GPL-3.0-only`)입니다. `motion`, `shapes`, `compose` 크레이트는
+  사용하는 쪽이 MIT와 Apache-2.0 중에서 고를 수 있습니다.
+
+StellaDesk 전체는 GNU General Public License 버전 3으로 배포합니다. 전문은 [LICENSE](LICENSE)에 있습니다.
+어떠한 보증도 없습니다. Smooth의 커밋 이력을 이 저장소에 그대로 두었으므로 변경마다 누가 했는지 확인할 수 있습니다.
+
+## 변경한 내용
+
+StellaDesk를 위해 2026-12-28부터 다음을 변경했습니다.
+
+- 스텔라이브 멤버와 치지직 채널, 치지직 응답 해석을 추가했습니다(`crates/core/src/stella.rs`). 멤버 로고를 불러오는 코드도
+  추가했습니다(`crates/shell/src/stella.rs`). 두 파일은 새로 만든 것입니다.
+- `Stella` 섬, 알약의 `Live` 상태, 멤버 목록, 방송 시작 알림, `[stella]` 설정, 최애 로고에서 뽑는 강조 색상을 추가했습니다.
+  `config.rs`, `state.rs`, `app.rs`, `jobs.rs`, `icons.rs`, `ui.rs`, `acts.rs`와 뷰 `bar.rs`, `widgets.rs`, `settings.rs`, `mod.rs`를 고쳤습니다.
+- 막대의 기본 구성을 로고, 앱, 알약, 시계와 상태의 네 섬으로 바꿨습니다.
+- 프로그램 이름을 Smooth에서 StellaDesk로 바꿨습니다. 표시되는 이름, `stelladesk.exe`, 폴더, 레지스트리 항목, 창 클래스,
+  환경 변수가 해당하며, 두 프로그램을 함께 설치할 수 있습니다. 크레이트 이름은 그대로입니다.
+- 새 버전을 `fursonek/smooth`가 아니라 `tabiluv/stella_desk`에서 찾습니다.
+- 번역 15개에 문구를 13개씩 추가했습니다.
+- 홍보 영상 소스, README의 그림, Smooth의 Discord 서버에 배포를 알리던 스크립트를 뺐습니다. README를 새로 썼습니다.
+  Smooth의 변경 이력은 [docs/SMOOTH_CHANGELOG.md](docs/SMOOTH_CHANGELOG.md)로 옮겼습니다.
+
+## 라이선스가 적용되지 않는 것
+
+스텔라이브, 멤버의 이름, 로고와 그림에 대한 권리는 각 권리자에게 있습니다. 이 저장소에는 그중 어느 것도 들어 있지 않으며,
+위 라이선스는 이에 대해 아무것도 허락하지 않습니다. StellaDesk는 팬 프로젝트이며 스텔라이브나 네이버와 관련이 없고 승인도 받지 않았습니다.

@@ -55,6 +55,8 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    /// 치지직이 응답한 멤버별 방송 상태
+    Lives(Vec<(String, smooth_core::stella::Live)>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -367,6 +369,21 @@ pub fn github(link: &Link, user: &str) {
         if let Ok(t) = os::web::get(&url) {
             link.send(Msg::Github(feeds::contributions(&t)));
         }
+    });
+}
+
+/// 방송 여부 확인, 동시에 한 번만
+pub fn stella(link: &Link, members: Vec<smooth_core::stella::Member>) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, SeqCst) {
+        return;
+    }
+    let link = link.clone();
+    thread("stella", move || {
+        let ask = |m: &smooth_core::stella::Member| Some((m.id.clone(), smooth_core::stella::live(&os::web::get(&m.status_url()).ok()?)?));
+        let lives = members.iter().filter(|m| m.valid()).filter_map(ask).collect();
+        BUSY.store(false, SeqCst);
+        link.send(Msg::Lives(lives));
     });
 }
 

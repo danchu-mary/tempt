@@ -13,6 +13,8 @@ use smooth_platform::wins::Win;
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
+/// 멤버 목록 한 줄 높이
+const MEMBER: f32 = 58.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -34,6 +36,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
+            Island::Stella => (390.0, (PAD * 2.0 + 30.0 + st.cfg.stella.members().len() as f32 * MEMBER - 6.0).min(max)),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
                 (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
@@ -140,6 +143,16 @@ pub fn draw(ui: &mut Ui, w: &What) {
             a.cut_bottom(10.0);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
+        }
+        Island::Stella => {
+            let n = st.on_air().len();
+            let now = match n {
+                _ if !st.cfg.stella.live => String::new(),
+                0 => tr("Nobody is on air").to_string(),
+                n => tr("On air: {}").replace("{}", &n.to_string()),
+            };
+            title(ui, &mut a, "StelLive", &now);
+            ui.out.body = Some((a, st.cfg.stella.members().len() as f32 * MEMBER - 6.0));
         }
         Island::Apps => {
             let tasks = st.tasks_on(ui.ctx.monitor);
@@ -526,6 +539,9 @@ pub fn body(ui: &mut Ui, w: &What) {
         }
         return;
     }
+    if *w == What::Widget(Island::Stella) {
+        return members(ui, a);
+    }
     if *w != What::Widget(Island::Wallpaper) {
         return;
     }
@@ -539,6 +555,47 @@ pub fn body(ui: &mut Ui, w: &What) {
             let name = smooth_platform::util::file_stem(p);
             ui.spot(r, &name, 12.0, Act::Wallpaper(p.clone()));
         }
+    }
+}
+
+/// 멤버 목록: 줄은 방송 열기, 별은 최애 지정
+fn members(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let all = st.cfg.stella.members();
+    let lives = if st.cfg.stella.live { st.lives.clone() } else { Default::default() };
+    for m in smooth_core::stella::listed(&all, &lives, &st.cfg.stella.oshi) {
+        let r = a.cut_top(MEMBER);
+        let r = rect(r.x, r.y, r.w, r.h - 6.0);
+        let live = lives.get(&m.id).filter(|l| l.open);
+        let favourite = st.cfg.stella.oshi == m.id;
+        let sub = match live {
+            Some(l) if !l.title.is_empty() => l.title.clone(),
+            Some(_) => tr("On air").to_string(),
+            None => tr("Offline").to_string(),
+        };
+        ui.card(r);
+        ui.spot(r, &m.name, 16.0, Act::Url(m.page(live.is_some()))).detail = sub.clone();
+        let mut q = r.inset(11.0, 0.0);
+        let pic = q.cut_left(36.0).center(36.0, 36.0);
+        face(ui, m, pic);
+        if live.is_some() {
+            live_dot(ui, pic);
+        }
+        q.cut_left(11.0);
+        let star = q.cut_right(30.0).center(30.0, 30.0);
+        if let Some(l) = live {
+            let n = smooth_core::stella::count(l.viewers);
+            let w = ui.p.measure(&n, 12.5, 600) + 4.0;
+            ui.right(&n, q.cut_right(w), 12.5, 600, c.dim);
+            ui.p.icon(g::PEOPLE, q.cut_right(18.0), 12.0, c.faint);
+            q.cut_right(6.0);
+        }
+        ui.text(&m.name, rect(q.x, r.y + 8.0, q.w, 18.0), 13.5, 600, c.text);
+        ui.text(&sub, rect(q.x, r.y + 27.0, q.w, 16.0), 11.5, 400, if live.is_some() { c.dim } else { c.faint });
+        let id = m.id.clone();
+        ui.p.icon(if favourite { g::STAR_FULL } else { g::STAR }, star, 15.0, if favourite { c.accent } else { c.faint });
+        let choose = Act::Set(std::rc::Rc::new(move |cfg| cfg.stella.oshi = if favourite { String::new() } else { id.clone() }));
+        ui.spot(star, tr("Favourite"), 15.0, choose).role = Role::Toggle(favourite);
     }
 }
 
