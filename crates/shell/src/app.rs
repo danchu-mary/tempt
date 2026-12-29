@@ -67,7 +67,6 @@ pub enum Tick {
     Rescan,
     Weather,
     Calendars,
-    Github,
     /// 방송 여부 확인
     Stella,
     /// 오늘 일정 확인
@@ -350,7 +349,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella, Tick::Plans, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Stella, Tick::Plans, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -665,12 +664,6 @@ impl App {
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
-            Tick::Github => {
-                if !self.st.cfg.feeds.github.is_empty() {
-                    jobs::github(&self.link, &self.st.cfg.feeds.github);
-                    self.after(Tick::Github, 60 * 60_000);
-                }
-            }
             Tick::Stella => {
                 if self.st.cfg.stella.live {
                     jobs::stella(&self.link, self.st.cfg.stella.members());
@@ -792,7 +785,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella, Tick::Plans] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Stella, Tick::Plans] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1134,10 +1127,6 @@ impl App {
             Msg::Events(v) => {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
-            }
-            Msg::Github(v) => {
-                st.github = v;
-                self.dirty |= topic::GITHUB;
             }
             Msg::Lives(v) => {
                 // 응답 없는 멤버는 이전 상태 유지
@@ -1773,8 +1762,9 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
-                    self.st.drafts.insert(f, TextBox::new(t));
+                self.st.drafts.insert(Field::Name, TextBox::new(&c.general.name));
+                if self.st.fonts.is_empty() {
+                    self.st.fonts = self.gfx.shared.families();
                 }
                 self.st.autostart = crate::install::autostart();
             }
@@ -2203,10 +2193,6 @@ impl App {
         }
         if was.stella != now.stella {
             self.dirty |= topic::STELLA | topic::PILL | topic::ICONS;
-        }
-        if was.feeds.github != now.feeds.github {
-            self.st.github.clear();
-            self.later(Tick::Github, 0);
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();

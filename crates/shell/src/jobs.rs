@@ -52,7 +52,6 @@ pub enum Msg {
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
-    Github(Vec<(Date, u8, u32)>),
     /// 치지직이 응답한 멤버별 방송 상태
     Lives(Vec<(String, smooth_core::stella::Live)>),
     /// StelLight가 알려 준 멤버별 오늘 일정
@@ -358,19 +357,6 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
-pub fn github(link: &Link, user: &str) {
-    if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return;
-    }
-    let url = format!("https://github.com/users/{user}/contributions");
-    let link = link.clone();
-    thread("github", move || {
-        if let Ok(t) = os::web::get(&url) {
-            link.send(Msg::Github(feeds::contributions(&t)));
-        }
-    });
-}
-
 /// 방송 여부 확인, 동시에 한 번만
 pub fn stella(link: &Link, members: Vec<smooth_core::stella::Member>) {
     static BUSY: AtomicBool = AtomicBool::new(false);

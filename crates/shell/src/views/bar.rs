@@ -56,7 +56,12 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    // 음악 버블은 스텔라버블과 같은 높이
+    let h = match i {
+        Island::Pill => pill_height(st),
+        Island::Music => PILL_H,
+        _ => H,
+    };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
@@ -137,10 +142,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
-        Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
+        Island::Music => Some((st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home))),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
@@ -184,6 +189,10 @@ pub fn live_dot(ui: &Ui, r: Rect) {
     let (x, y, k) = (r.right() - r.h * 0.13, r.bottom() - r.h * 0.13, (r.h * 0.15).clamp(3.5, 5.5));
     ui.p.circle(x, y, k + 1.6, ui.c.solid);
     ui.p.circle(x, y, k, ui.c.bad);
+}
+/// Seconds since 1970 in UTC; the state keeps local time.
+pub fn utc(_: &State) -> i64 {
+    smooth_platform::util::now()
 }
 pub fn percent(v: f32) -> String {
     smooth_core::i18n::percent((v.clamp(0.0, 1.0) * 100.0).round() as u32)
@@ -283,7 +292,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill => return pill(f, st),
+        Island::Pill => return pill(f, st, st.pill()),
+        Island::Music => return pill(f, st, Pill::Media),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
@@ -391,20 +401,6 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }
-        Island::Github => {
-            let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
-            f.icon(g::CODE, 14.0, c.dim);
-            f.gap(8.0);
-            f.text(&today.to_string(), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("today"), 12.5, 400, c.dim);
-            f.gap(9.0);
-            for i in (0..7).rev() {
-                let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
-                f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
-                f.gap(if i > 0 { 3.0 } else { 0.0 });
-            }
-        }
         Island::ScreenTime => {
             for (id, _) in st.screen.top(day, 3) {
                 f.add(20.0, |ui, r| ui.picture(&IconRef::App(id), r.center(20.0, 20.0)));
@@ -430,27 +426,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     f.gap(14.0);
 }
 
-/// Seconds since 1970 in UTC; the state keeps local time.
-pub fn utc(_: &State) -> i64 {
-    smooth_platform::util::now()
-}
-pub fn level_color(c: &Palette, level: u8) -> Color {
-    match level {
-        0 => c.track,
-        n => c.accent.alpha([0.35, 0.55, 0.78, 1.0][(n as usize - 1).min(3)]),
-    }
-}
-
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
     f.gap(5.0);
     f.add(SLOT, |ui, r| {
         let a = r.center(36.0, 32.0);
-        // 고른 멤버의 로고, 없으면 기본 표식
+        // 고른 멤버의 그림, 없으면 StellaDesk 로고
         let draw = match st.cfg.stella.logo().and_then(|m| ui.st.icon(&m.picture())) {
             Some(b) => Drawn::Face(b),
-            None => Drawn::Mark,
+            None => ui.st.icon(crate::icons::MARK).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
         };
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
@@ -542,9 +527,10 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
-fn pill(f: &mut Flow, st: &State) {
+/// `shows`: 무엇을 보여 줄지. 음악 버블은 늘 음악
+fn pill(f: &mut Flow, st: &State, shows: Pill) {
     let c = f.c;
-    match st.pill() {
+    match shows {
         Pill::Idle if st.cfg.stella.live => {
             // 방송이 없을 때: 먼저 보일 멤버의 오늘 일정
             match member(st, &st.cfg.stella.first) {

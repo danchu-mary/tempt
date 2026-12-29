@@ -302,9 +302,14 @@ Every file is written next to the old one and then swapped in, so a power cut le
 ## StellaDesk가 추가한 것
 
 - `core/stella.rs`는 스텔라이브 멤버를 알고, 치지직의 응답을 해석하고, 누구를 먼저 보여 줄지 정합니다. 테스트가 있습니다.
-- `shell/stella.rs`는 멤버의 로고를 찾습니다. 사용자가 `logos`에 넣은 파일이 먼저이고, 없으면 일주일 동안 보관하는 채널 그림을 씁니다.
+- `shell/stella.rs`는 멤버의 그림을 찾습니다. 일주일 동안 보관하는 치지직 채널 그림을 씁니다.
 - 시작 버튼은 `[stella] logo`로 고른 멤버의 로고를 그립니다(`Drawn::Face`). 알약에는 `Pill::Live` 상태가 하나 늘었고,
   알약을 누르면 알약이 펼쳐져 멤버 목록(`What::Lives`)이 됩니다. 시작 메뉴는 앱 섬에서 펼쳐집니다(`overlay::panel_owner`).
 - 오늘 일정은 StelLight의 공개 주소에서 30분에 한 번 받습니다(`jobs::plans`). 날짜는 한국 시간으로 정합니다.
 - 방송 표시를 켜 둔 동안에만 스레드 하나가 1분에 한 번 멤버별로 치지직에 묻습니다(`jobs::stella`). 치지직에는 방송 시작을
   알려 주는 수단이 없어서 주기적으로 확인합니다. 규칙 2에서 벗어나는 부분은 이것뿐입니다.
+- 방송이 알약을 차지한 동안 음악이 재생되면 `Island::Music`이 알약 바로 뒤에 놓입니다(`State::order`). 설정의 순서에는 들어가지 않고,
+  다른 섬과 같은 방식으로 나타나고 사라지므로 움직임은 규칙 3대로 컴포지터가 맡습니다.
+- 규칙 2에서 벗어나는 것은 치지직 확인(1분)과 StelLight 일정(30분) 둘뿐이며, 둘 다 설정에서 끌 수 있습니다.
+- `Limits and faces`의 한도 부분과 GitHub 기여 표시는 StellaDesk에 없습니다. 본문에는 원문 그대로 남아 있습니다.
+- 사용자가 고친 문구는 `lang\ko.txt`에서 시작할 때 한 번 읽습니다(`i18n::set_own`). 파일을 지켜보지 않습니다.

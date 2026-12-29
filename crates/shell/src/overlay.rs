@@ -998,7 +998,7 @@ mod tests {
             }
             assert_eq!(grows_from(&st, &What::Start), (!floating).then_some(Island::Apps));
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
-            assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
+            assert_eq!(grows_from(&st, &What::Widget(Island::Memory)), None);
         }
     }
     #[test]

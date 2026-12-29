@@ -590,10 +590,14 @@ impl App {
         }
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
+        // 음악 버블은 스텔라버블 옆에 붙어 다님
+        if i == Island::Music {
+            return;
+        }
         self.shown.held = Some((i, x));
         self.dirty |= topic::VIEW;
         // The first island to the right of the pointer comes after it.
-        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
+        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.0 != Island::Music && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
         let mut order = self.st.cfg.bar.order.clone();
         order.retain(|o| *o != i);
         let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
@@ -836,7 +840,7 @@ impl App {
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
                 } else if let Some(What::Welcome(n)) = self.panel() {
-                    let next = if *n < 2 { Act::Open(What::Welcome(n + 1)) } else { Act::Close };
+                    let next = if *n < 3 { Act::Open(What::Welcome(n + 1)) } else { Act::Close };
                     self.act(next, self.keyboard());
                 }
                 return;

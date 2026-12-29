@@ -98,6 +98,16 @@ impl App {
                 }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
+            Act::EditTexts => {
+                // 처음이면 들어 있는 문구를 그대로 꺼내 둠
+                let code = smooth_core::i18n::language_code();
+                let file = util::data_dir().join("lang").join(format!("{code}.txt"));
+                if !file.is_file() {
+                    let _ = std::fs::create_dir_all(file.parent().unwrap_or(&file));
+                    let _ = std::fs::write(&file, smooth_core::i18n::source(code).unwrap_or(""));
+                }
+                self.act(Act::Url(file.to_string_lossy().into_owned()), at);
+            }
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
@@ -587,22 +597,15 @@ impl App {
                     });
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
     pub fn commit_field(&mut self) {
         let Some(f) = self.st.field else { return };
         let t = self.st.draft(f).trim().to_string();
-        match f {
-            Field::Name => self.set(|c| c.general.name = t),
-            Field::Font => self.set(|c| c.look.font = t),
-            Field::Github => {
-                // A pasted address of the profile is fine too.
-                let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
-                self.set(|c| c.feeds.github = name)
-            }
-            _ => {}
+        if f == Field::Name {
+            self.set(|c| c.general.name = t)
         }
     }
 

@@ -1,4 +1,5 @@
 //! The first run: three short questions and nothing else.
+//! StellaDesk는 언어와 멤버를 묻는 단계를 하나 더함
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Edge, Theme};
@@ -12,7 +13,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(34.0, 30.0);
     let mut foot = a.cut_bottom(40.0);
-    for i in 0..3u8 {
+    for i in 0..4u8 {
         let on = i == step;
         ui.p.fill(rect(foot.x + i as f32 * 14.0 + if i > step { 14.0 } else { 0.0 }, foot.cy() - 3.5, if on { 21.0 } else { 7.0 }, 7.0), 3.5, if on { c.accent } else { c.track });
     }
@@ -38,6 +39,36 @@ pub fn draw(ui: &mut Ui, step: u8) {
             ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(1)));
         }
         1 => {
+            // 언어, 먼저 보일 멤버, 시작 버튼 로고: 설정을 열지 않고도 고를 수 있게
+            head(ui, &mut a, tr("Language and members"), tr("You can change all of this later in settings."));
+            ui.text(tr("Language"), a.cut_top(26.0), 12.5, 600, c.dim);
+            let now = st.cfg.general.language.clone();
+            let set = |code: &'static str| Act::Set(Rc::new(move |c| c.general.language = code.into()));
+            let auto = smooth_core::i18n::AUTO;
+            ui.segments(
+                a.cut_top(42.0),
+                &[(tr("Auto").into(), now == auto, set(auto)), ("한국어".into(), now == "ko", set("ko")), ("日本語".into(), now == "ja", set("ja")), ("English".into(), now == "en", set("en"))],
+            );
+            a.cut_top(10.0);
+            let members = st.cfg.stella.members();
+            let named = |id: &str, none: &'static str| members.iter().find(|m| m.id == id).map_or(none.to_string(), super::bar::name);
+            for (title, value, menu) in
+                [(tr("Shown first in the pill"), named(&st.cfg.stella.first, tr("Most viewers")), Menu::First), (tr("Logo on the Start button"), named(&st.cfg.stella.logo, tr("Default")), Menu::Logo)]
+            {
+                let r = a.cut_top(52.0).inset(0.0, 3.0);
+                ui.card(r);
+                let q = r.inset(16.0, 0.0);
+                ui.text(title, rect(q.x, q.y, q.w - 200.0, q.h), 13.5, 400, c.text);
+                let b = rect(q.right() - 190.0, q.cy() - 16.0, 190.0, 32.0);
+                ui.p.fill(b, 14.0, c.track);
+                ui.text(&value, rect(b.x + 14.0, b.y, b.w - 46.0, b.h), 13.0, 600, c.text);
+                ui.p.icon(g::DOWN, rect(b.right() - 32.0, b.y, 20.0, b.h), 12.0, c.dim);
+                ui.spot(b, &value, 14.0, Act::Open(What::Menu(menu))).detail = title.into();
+            }
+            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(0)));
+            ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(2)));
+        }
+        2 => {
             head(ui, &mut a, tr("How should it look?"), tr("You can change all of this later in settings."));
             ui.text(tr("Theme"), a.cut_top(26.0), 12.5, 600, c.dim);
             let t = st.cfg.look.theme;
@@ -51,8 +82,8 @@ pub fn draw(ui: &mut Ui, step: u8) {
             let e = st.cfg.bar.edge;
             let set = |e: Edge| Act::Set(Rc::new(move |c| c.bar.edge = e));
             ui.segments(a.cut_top(42.0), &[(tr("Bottom").into(), e == Edge::Bottom, set(Edge::Bottom)), (tr("Top").into(), e == Edge::Top, set(Edge::Top))]);
-            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(0)));
-            ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(2)));
+            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(1)));
+            ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(3)));
         }
         _ => {
             head(ui, &mut a, tr("How deep should it go?"), tr("Everything here can be undone with one click."));
@@ -75,7 +106,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
                 ui.text(s, rect(q.x, q.y + 27.0, q.w - 60.0, 18.0), 12.0, 400, c.dim);
                 ui.toggle(r, pad, 16.0, on, t, act);
             }
-            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(1)));
+            ui.button(foot.cut_right(110.0).inset(6.0, 0.0), None, tr("Back"), Kind::Quiet, Act::Open(What::Welcome(2)));
             ui.button(next, None, tr("Start"), Kind::Primary, Act::Close);
         }
     }
@@ -85,8 +116,11 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
     ui.text(sub, a.cut_top(24.0), 13.5, 400, ui.c.dim);
     a.cut_top(18.0);
 }
-/// The mark of the app: four drops around a point.
+/// StellaDesk 로고, 아직 못 읽었으면 Smooth의 표식
 pub fn mark(ui: &Ui, r: Rect) {
+    if let Some(b) = ui.st.icon(crate::icons::MARK) {
+        return ui.p.image_fit(&b, r, 1.0);
+    }
     let c = ui.c;
     let (s, gap) = (r.w * 0.46, r.w * 0.08);
     for (i, col) in [c.accent, c.accent.mix(c.text, 0.55), c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {

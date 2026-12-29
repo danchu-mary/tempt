@@ -99,28 +99,17 @@ pub enum Island {
     Cpu,
     Disk,
     Network,
-    Github,
     ScreenTime,
     Wallpaper,
     Tray,
     ShowDesktop,
+    /// 방송을 보는 동안 음악을 따로 보여 주는 버블. 순서 설정에는 들어가지 않음
+    Music,
 }
 
 impl Island {
-    pub const ALL: &'static [Island] = &[
-        Island::Status,
-        Island::Pill,
-        Island::Apps,
-        Island::Memory,
-        Island::Cpu,
-        Island::Disk,
-        Island::Network,
-        Island::Github,
-        Island::ScreenTime,
-        Island::Wallpaper,
-        Island::Tray,
-        Island::ShowDesktop,
-    ];
+    pub const ALL: &'static [Island] =
+        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::ScreenTime, Island::Wallpaper, Island::Tray, Island::ShowDesktop];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -322,7 +311,6 @@ pub struct Games {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Feeds {
-    pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
 }
@@ -409,7 +397,8 @@ impl Default for Home {
 }
 impl Default for WeatherCfg {
     fn default() -> Self {
-        Self { town: None, units: Units::Celsius }
+        // 기본 날씨는 서울
+        Self { town: Some(Town { name: "서울".into(), region: "대한민국".into(), lat: 37.5665, lon: 126.978 }), units: Units::Celsius }
     }
 }
 impl Default for SearchCfg {
@@ -429,7 +418,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { calendars: vec![], clipboard: true }
     }
 }
 
@@ -514,6 +503,7 @@ impl Config {
             self.stella.logo.clear();
         }
         // AI 한도와 에이전트 기능은 쓰지 않음
+        self.bar.order.retain(|i| *i != Island::Music);
         (self.ai.t3, self.ai.claude, self.ai.codex) = (false, false, false);
         self.ai.sources.clear();
         self.alerts.agents = Agents::Off;

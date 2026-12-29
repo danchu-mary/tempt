@@ -66,8 +66,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
             let r = rows.cut_top(NAV_ROW).inset(0.0, 1.0);
             let on = x == p;
             let (gl, name) = page(x);
+            // 지금 탭은 테두리 대신 배경으로 알림
             if on {
-                ui.out.ring = Some((r, 11.0));
+                ui.p.fill(r, 11.0, c.accent.alpha(0.2));
             }
             ui.spot(r, name, 11.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
             let mut q = r.inset(10.0, 0.0);
@@ -163,8 +164,12 @@ impl List<'_, '_, '_> {
         let w = (widest + 52.0).min((self.a.w - 2.0 * ROW_PAD) * 0.5);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
-        self.ui.p.icon(g::DOWN, rect(r.right() - 30.0, r.y, 20.0, r.h), 12.0, self.ui.c.dim);
-        self.ui.button(r.inset(0.0, 0.0), None, label, Kind::Normal, Act::Open(What::Menu(menu))).detail = title.into();
+        // 글자는 왼쪽, 화살표는 오른쪽에 따로 둠
+        let c = self.ui.c;
+        self.ui.p.fill(r, 14.0, c.track);
+        self.ui.text(label, rect(r.x + 14.0, r.y, r.w - 46.0, r.h), 13.0, 600, c.text);
+        self.ui.p.icon(g::DOWN, rect(r.right() - 32.0, r.y, 20.0, r.h), 12.0, c.dim);
+        self.ui.spot(r, label, 14.0, Act::Open(What::Menu(menu))).detail = title.into();
     }
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
         let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
@@ -208,10 +213,10 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
-        Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::Music => tr("Music"),
     }
 }
 
@@ -237,7 +242,6 @@ fn rows(l: &mut List, p: Page) {
             if !cfg.stella.logo.is_empty() {
                 l.toggle(tr("Colour of the logo"), tr("The accent colour comes from the logo"), cfg.stella.accent, |c| c.stella.accent ^= true);
             }
-            l.button(tr("Your own logos"), tr("Named after the member, such as tabi.png"), tr("Open folder"), Act::Url(smooth_platform::util::data_dir().join("logos").to_string_lossy().into_owned()));
             l.note(tr("A fan project, not connected with StelLive or NAVER."));
         }
         Page::General => {
@@ -246,6 +250,7 @@ fn rows(l: &mut List, p: Page) {
             let label = smooth_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());
             let widest = all.iter().map(|l| l.name()).chain([tr("Auto")]).map(|n| l.ui.p.measure(n, 13.0, 600)).fold(0.0, f32::max);
             l.select(tr("Language"), "", label, widest, Menu::Language);
+            l.button(tr("Edit the wording"), tr("Opens the language file. Restart to see the changes"), tr("Open file"), Act::EditTexts);
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
@@ -268,7 +273,8 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
             accent(l);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            let font = if cfg.look.font.is_empty() { tr("System font") } else { &cfg.look.font };
+            l.select(tr("Typeface"), "", font, 170.0, Menu::Font);
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -429,8 +435,6 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
-            l.section(tr("Accounts"));
-            l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

@@ -113,6 +113,17 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
+        Menu::Font => {
+            let now = st.cfg.look.font.as_str();
+            let line = |name: &str, label: &str| {
+                let chosen = name.to_string();
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.look.font = chosen.clone()));
+                i(if now == name { g::CHECK } else { NONE }, label, act)
+            };
+            let mut v = vec![line("", tr("System font"))];
+            v.extend(st.fonts.iter().map(|f| line(f, f)));
+            v
+        }
         Menu::First | Menu::Logo => {
             // 멤버 하나 고르기, 맨 위는 고르지 않음
             let logo = *m == Menu::Logo;
@@ -176,12 +187,30 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    (w.ceil() + 68.0, (tall(&v) + 14.0).min(MOST))
+}
+/// 이보다 긴 메뉴는 안에서 스크롤
+const MOST: f32 = 12.0 * ROW + 14.0;
+fn tall(v: &[Option<Item>]) -> f32 {
+    v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum()
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
+    let a = ui.p.area().inset(7.0, 7.0);
+    let all = tall(&items(ui.st, ui.ctx.monitor, m));
+    if all + 14.0 > MOST {
+        ui.out.body = Some((a, all));
+    } else {
+        rows(ui, a, m);
+    }
+}
+/// 긴 메뉴의 스크롤되는 부분
+pub fn body(ui: &mut Ui, m: &Menu) {
+    let a = ui.p.area();
+    rows(ui, a, m);
+}
+fn rows(ui: &mut Ui, mut a: smooth_core::Rect, m: &Menu) {
     let c = ui.c;
-    let mut a = ui.p.area().inset(7.0, 7.0);
     for i in items(ui.st, ui.ctx.monitor, m) {
         let Some(i) = i else {
             let r = a.cut_top(GAP);

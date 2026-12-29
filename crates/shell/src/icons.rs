@@ -13,7 +13,13 @@ pub const FACE: &str = "face:";
 pub const BIG: &str = "big:";
 
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
+/// StellaDesk 로고의 그림 키
+pub const MARK: &str = "mark:";
+
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
+    if key == MARK {
+        return image::decode(include_bytes!("../res/logo.png"), 256).ok();
+    }
     if let Some(p) = key.strip_prefix("preview:") {
         return apps::preview(p, 256);
     }

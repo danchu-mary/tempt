@@ -2,7 +2,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=res");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon("res/smooth.ico")
+    r.set_icon("res/stelladesk.ico")
         .set_manifest_file("res/smooth.manifest")
         .set("ProductName", "StellaDesk")
         .set("FileDescription", "StellaDesk")

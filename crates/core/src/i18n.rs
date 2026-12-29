@@ -212,10 +212,12 @@ pub struct Locale {
     /// Read when they are needed: of most languages that is only the head, to find the one Windows is in.
     head: OnceLock<Head>,
     texts: OnceLock<Texts>,
+    /// 사용자가 고친 문구, 원래 문구보다 먼저 씀
+    own: OnceLock<Texts>,
 }
 impl Locale {
     const fn new(code: &'static str, source: &'static str) -> Locale {
-        Locale { code, source, head: OnceLock::new(), texts: OnceLock::new() }
+        Locale { code, source, head: OnceLock::new(), texts: OnceLock::new(), own: OnceLock::new() }
     }
     fn head(&self) -> &Head {
         self.head.get_or_init(|| Head::parse(self.source))
@@ -296,7 +298,18 @@ pub fn decimal_comma() -> bool {
 }
 
 pub fn tr(en: &'static str) -> &'static str {
-    current().texts().one.get(en).copied().unwrap_or(en)
+    let c = current();
+    c.own.get().and_then(|t| t.one.get(en)).or_else(|| c.texts().one.get(en)).copied().unwrap_or(en)
+}
+/// 프로그램에 들어 있는 언어 파일의 내용
+pub fn source(code: &str) -> Option<&'static str> {
+    find(code).map(|l| l.source)
+}
+/// 사용자가 고친 언어 파일을 얹음. `영어 문구 = 바꿀 문구` 줄만 읽고, 시작할 때 한 번만 받음
+pub fn set_own(code: &str, text: String) {
+    if let Some(l) = find(code) {
+        let _ = l.own.set(Texts::parse(Box::leak(text.into_boxed_str())));
+    }
 }
 /// Whether every language other than English has this text.
 pub fn known(en: &str) -> bool {
@@ -311,7 +324,9 @@ pub fn words() -> Vec<&'static Words> {
 /// `1 file`, `2 files`: the forms of the language are under `one|many` in its file, English is used without them.
 pub fn plural(n: u64, one: &str, many: &str) -> String {
     let c = current();
-    let form = c.texts().forms.get(format!("{one}|{many}").as_str()).and_then(|f| f.get(c.head().rule.form(n)).copied());
+    let key = format!("{one}|{many}");
+    let forms = c.own.get().and_then(|t| t.forms.get(key.as_str())).or_else(|| c.texts().forms.get(key.as_str()));
+    let form = forms.and_then(|f| f.get(c.head().rule.form(n)).copied());
     match form.unwrap_or(if n == 1 { one } else { many }) {
         f if f.contains("{}") => f.replace("{}", &n.to_string()),
         f => format!("{n} {f}"),
@@ -364,6 +379,14 @@ fn duration_units(s: String) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_wording_comes_first() {
+        // 머리말 줄은 건너뛰고 문구만 읽음
+        let t = Texts::parse("@name = x\nStart = 열기\nwindow|windows = 창 {}\n");
+        assert_eq!(t.one.get("Start"), Some(&"열기"));
+        assert!(t.forms.contains_key("window|windows") && !t.one.contains_key("name"));
+        assert!(source("ko").is_some_and(|s| s.contains("@name = 한국어")) && source("xx").is_none());
+    }
     use super::*;
     use std::collections::HashSet;
 

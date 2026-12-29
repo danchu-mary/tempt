@@ -69,6 +69,8 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// 설치된 글꼴 고르기
+    Font,
     /// 알약에 먼저 보일 멤버 고르기
     First,
     /// 시작 버튼 로고의 멤버 고르기
@@ -113,10 +115,8 @@ pub enum Field {
     Timer,
     WifiPassword,
     Town,
-    Github,
     Calendar,
     Name,
-    Font,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -162,6 +162,8 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    /// 지금 언어의 언어 파일을 꺼내서 엶
+    EditTexts,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
@@ -404,9 +406,10 @@ pub struct State {
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
-    pub github: Vec<(Date, u8, u32)>,
     /// 멤버별 최근 방송 상태
     pub lives: BTreeMap<String, smooth_core::stella::Live>,
+    /// 설치된 글꼴 이름, 설정을 열 때 읽음
+    pub fonts: Vec<String>,
     /// 멤버별 오늘 일정
     pub schedule: BTreeMap<String, smooth_core::stella::Plan>,
     /// 일정을 마지막으로 물은 때
@@ -494,8 +497,8 @@ impl State {
             todos: vec![],
             stash: Default::default(),
             screen: Default::default(),
-            github: vec![],
             lives: Default::default(),
+            fonts: vec![],
             schedule: Default::default(),
             schedule_at: None,
             logo_tint: None,
@@ -603,6 +606,18 @@ impl State {
         }
         let all = self.cfg.stella.members();
         smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.first).into_iter().cloned().collect()
+    }
+    /// 방송이 스텔라버블을 차지한 동안 재생 중인 음악은 옆의 버블로 감
+    pub fn side_music(&self) -> bool {
+        self.cfg.stella.over_music && self.track.as_ref().is_some_and(|t| t.playing) && !self.on_air().is_empty()
+    }
+    /// 막대에 놓을 섬의 순서: 설정한 순서에 음악 버블을 더함
+    pub fn order(&self) -> Vec<Island> {
+        let mut v = self.cfg.bar.order.clone();
+        if let Some(at) = v.iter().position(|i| *i == Island::Pill).filter(|_| self.side_music()) {
+            v.insert(at + 1, Island::Music);
+        }
+        v
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
@@ -741,8 +756,12 @@ mod tests {
             sources: 1,
         });
         assert_eq!(st.pill(), Pill::Live("tabi".into()));
+        // 방송이 버블을 차지하면 음악은 바로 옆 버블로 감
+        let at = st.order().iter().position(|i| *i == Island::Pill).unwrap();
+        assert!(st.side_music() && st.order()[at + 1] == Island::Music);
         st.cfg.stella.over_music = false;
         assert_eq!(st.pill(), Pill::Media);
+        assert!(!st.side_music() && !st.order().contains(&Island::Music));
         st.track = None;
         st.cfg.stella.live = false;
         assert_eq!(st.pill(), Pill::Idle);

@@ -86,6 +86,27 @@ Tree 'tree-settings' | Out-Null
 Start-Sleep 2
 Copy-Item (Join-Path $dir '*.txt'), (Join-Path $dir '*.toml') $shots -ErrorAction SilentlyContinue
 
+# 실제로 작업 표시줄을 대신하는 방식으로 다시 띄워, 설정을 바꾼 뒤에도 막대가 남아 있는지 확인
+$real = Start-Process $exe -PassThru
+Start-Sleep 15
+Shot 'real-1-started'
+$mine = New-Object System.Windows.Automation.PropertyCondition($auto::ProcessIdProperty, $real.Id)
+& $exe
+Start-Sleep 5
+$size = Button (Tree 'tree-real-settings') { param($n) $n -eq '크게' }
+if ($size) { Click $size } else { '크기 버튼을 찾지 못했습니다.' }
+$kept = @()
+foreach ($wait in 2, 6, 20) {
+    Start-Sleep $wait
+    Shot "real-2-after-change-$wait"
+    $bar = Button (Tree 'tree-real') { param($n) $n -eq '시작' }
+    $kept += [bool]($bar -and -not $bar.Current.IsOffscreen)
+}
+"설정 변경 뒤 막대가 보이는지(2초, 8초, 28초 뒤): $($kept -join ', ')" | Tee-Object (Join-Path $shots 'real.txt')
+& $exe --quit
+Start-Sleep 3
+Shot 'real-3-after-quit'
+
 # 시연 데이터로 그린 화면: 설정의 모든 탭을 끝까지, 그리고 멤버 목록과 막대
 $pages = 'stella', 'general', 'look', 'bar', 'home', 'search', 'alerts', 'keys', 'feeds', 'privacy', 'about'
 $n = 0
@@ -103,9 +124,9 @@ foreach ($page in $pages) {
     }
 }
 foreach ($lang in 'ko', 'ja', 'en') {
-    foreach ($view in 'settings-stella', 'lives', 'bar') {
+    foreach ($view in 'settings-stella', 'lives', 'bar', 'welcome0', 'welcome1', 'welcome2', 'welcome3', 'menu-font') {
         & $exe --render $view (Join-Path $shots "render-$view-$lang.png") $lang scale=1.5 | Out-Null
     }
 }
 
-if (-not $pill -or -not $start) { exit 1 }
+if (-not $pill -or -not $start -or ($kept -contains $false)) { exit 1 }

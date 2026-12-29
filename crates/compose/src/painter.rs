@@ -92,6 +92,31 @@ impl Shared {
             self.widths.borrow_mut().clear();
         }
     }
+    /// 설치된 글꼴 이름, 가나다순. 한국어 이름이 있으면 그것을, 없으면 영어 이름을 씀
+    pub fn families(&self) -> Vec<String> {
+        let mut all = vec![];
+        unsafe {
+            let mut c = None;
+            let Some(c): Option<IDWriteFontCollection> = self.dwrite.GetSystemFontCollection(&mut c, false).ok().and(c) else { return all };
+            for n in 0..c.GetFontFamilyCount() {
+                let Ok(names) = c.GetFontFamily(n).and_then(|f| f.GetFamilyNames()) else { continue };
+                let (mut i, mut ok) = (0, BOOL(0));
+                for tag in [self.locale.borrow().clone(), HSTRING::from("en-us")] {
+                    if names.FindLocaleName(&tag, &mut i, &mut ok).is_ok() && ok.as_bool() {
+                        break;
+                    }
+                }
+                let i = if ok.as_bool() { i } else { 0 };
+                let mut text = vec![0u16; names.GetStringLength(i).unwrap_or(0) as usize + 1];
+                if names.GetString(i, &mut text).is_ok() {
+                    all.push(String::from_utf16_lossy(&text[..text.len() - 1]));
+                }
+            }
+        }
+        all.sort_by_key(|n| n.to_lowercase());
+        all.dedup();
+        all
+    }
     pub fn has_family(&self, name: &str) -> bool {
         unsafe {
             let mut c = None;

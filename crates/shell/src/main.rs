@@ -55,6 +55,12 @@ fn main() {
         }
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    // 사용자가 고친 언어 파일: lang\ko.txt
+    for code in ["en", "ja", "ko"] {
+        if let Ok(text) = std::fs::read_to_string(util::data_dir().join("lang").join(format!("{code}.txt"))) {
+            smooth_core::i18n::set_own(code, text);
+        }
+    }
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
         "" | "--try" => run(first == "--try"),
