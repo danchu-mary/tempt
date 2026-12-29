@@ -28,6 +28,7 @@ StellaDesk를 위해 2026-12-28부터 다음을 변경했습니다.
   사용자가 고친 언어 파일(`lang\ko.txt`)을 얹는 기능을 추가했습니다. 직접 넣는 멤버 로고(`logos` 폴더)는 뺐습니다.
 - 2026-12-29: 프로그램 아이콘과 시작 버튼의 기본 표식을 StellaDesk 로고(`crates/shell/res/logo.png`, `stelladesk.ico`)로 바꾸고
   Smooth의 아이콘 파일을 뺐습니다. 로고는 저장소 소유자가 제공한 것입니다.
+- 2026-12-29: 시작 버튼에 고른 멤버의 상징 로고를 놓습니다. 그림은 `cdn.stellarium.kr`에서 받아 쓰며 저장소와 실행 파일에는 넣지 않았습니다.
 - 프로그램 이름을 Smooth에서 StellaDesk로 바꿨습니다. 표시되는 이름, `stelladesk.exe`, 폴더, 레지스트리 항목, 창 클래스,
   환경 변수가 해당하며, 두 프로그램을 함께 설치할 수 있습니다. 크레이트 이름은 그대로입니다.
 - 새 버전을 `fursonek/smooth`가 아니라 `tabiluv/stella_desk`에서 찾습니다.

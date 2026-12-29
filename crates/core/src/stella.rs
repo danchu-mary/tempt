@@ -40,6 +40,35 @@ const MEMBERS: &[(&str, &str, &str, &str, &str)] = &[
     ("mary", "토키노 메리", "Tokino Mary", "常乃メリ", "792acf9ca28b42918710327e14b06b68"),
 ];
 
+/// 멤버 상징 로고: id와 스텔라리움 CDN의 경로. 2026-12-29 stellarium.kr 기준. 그림은 저장소에 넣지 않고 받아서 씀
+const EMBLEMS: &[(&str, &str)] = &[
+    ("yuni", "covers/3e/68/3e68b7463f168787adb8ac9338b88466b1e29abaeb655840defcc1a2032ad9c2.png"),
+    ("huya", "covers/c2/2c/c22c6afa6970e3ce68ec59cbda159ea93626406cf32908c83bc60f3438290c4e.png"),
+    ("hina", "covers/fb/77/fb773da8ba3f41f1da43e17d6aca30d3f56fc6ef4d4827c0914e2ec69bffac67.png"),
+    ("mashiro", "covers/08/9c/089cb415908e7d396981f18c5beae0a999e12daa4697308f0f44d70c63330c4a.png"),
+    ("lize", "covers/31/0c/310c362b9152a45620f45d37fc5d2f8948fda8ce0f96d94d30ba3abeec07fc8b.png"),
+    ("tabi", "covers/fc/f8/fcf84f4412c53ef568c67d436a0354d98c0daab62f5d00e15094b4c9819cfcb2.png"),
+    ("shibuki", "covers/19/99/1999c3f4dea606728a3700f8d89a3370c90f99ab04977fcd76f8233bd97a656d.png"),
+    ("rin", "covers/cb/c0/cbc06f2e047975674305997b3d9d1bb4e8f1253e6ce7c9bf0fa329020789a8cf.png"),
+    ("nana", "covers/9b/1f/9b1fb15d3b99d5dc78f191755344842f65018109190a30e758ec468d5bb7a303.png"),
+    ("riko", "covers/dc/cb/dccb36c1c5c38112e5fc629de789d6edfe63401b239c5df0354d0d607ba7c6c3.png"),
+    ("toa", "avatars/c5/7f/c57fd1f2a1b989d11969edf3fb39a2a4e7554fe3e34242fe9384e10ec65b5246.webp"),
+    ("rang", "avatars/b2/e1/b2e12c02b213cc1659819643759fb753e14b9fde353ec7d42bf4fb5d59e7a056.webp"),
+    ("hiyori", "avatars/5d/39/5d3907cd997e3bed1ea23ac283610f9a271bd3b698d62d50b32700cd945fe1d8.webp"),
+    ("mary", "avatars/c7/7d/c77d0c6d18eecbd74f7b5e958e4c56441dc0c1209ed144467e27819de243c372.webp"),
+];
+const CDN: &str = "https://cdn.stellarium.kr/f/";
+/// 상징 로고 그림 키의 머리말
+pub const EMBLEM: &str = "emblem:";
+pub fn emblem_url(id: &str) -> Option<String> {
+    EMBLEMS.iter().find(|e| e.0 == id).map(|e| format!("{CDN}{}", e.1))
+}
+/// 그림 키에서 id와 어두운 바탕 여부 분리
+pub fn emblem_key(rest: &str) -> Option<(&str, bool)> {
+    let (id, tone) = rest.split_once('/')?;
+    (safe_id(id) && matches!(tone, "d" | "l")).then_some((id, tone == "d"))
+}
+
 pub fn defaults() -> Vec<Member> {
     MEMBERS.iter().map(|m| Member { id: m.0.into(), name: m.1.into(), en: m.2.into(), ja: m.3.into(), channel: m.4.into() }).collect()
 }
@@ -68,6 +97,10 @@ impl Member {
     /// 로고 그림 키
     pub fn picture(&self) -> String {
         format!("{PICTURE}{}/{}", self.id, self.channel)
+    }
+    /// 상징 로고 그림 키. 흰 로고라 밝은 바탕에서는 어둡게 칠함
+    pub fn emblem(&self, dark: bool) -> Option<String> {
+        emblem_url(&self.id).map(|_| format!("{EMBLEM}{}/{}", self.id, if dark { "d" } else { "l" }))
     }
     /// 방송 주소, 방송이 없으면 채널 주소
     pub fn page(&self, live: bool) -> String {
@@ -243,6 +276,21 @@ mod tests {
         assert_eq!(live(r#"{"code":200,"content":null}"#), Some(Live::default()));
         assert_eq!(live(r#"{"code":500,"content":null}"#), None);
         assert_eq!(live("<html>"), None);
+    }
+    #[test]
+    fn an_emblem_has_a_key_only_when_there_is_one() {
+        let all = defaults();
+        let m = all.iter().find(|m| m.id == "tabi").unwrap();
+        assert_eq!(m.emblem(true).as_deref(), Some("emblem:tabi/d"));
+        assert_eq!(emblem_key("tabi/l"), Some(("tabi", false)));
+        assert_eq!(emblem_key("../x/d"), None);
+        assert_eq!(emblem_key("tabi/x"), None);
+        // 기본 멤버는 모두 로고가 있음
+        assert!(all.iter().all(|m| emblem_url(&m.id).is_some_and(|u| u.starts_with("https://cdn.stellarium.kr/f/"))));
+        assert_eq!(EMBLEMS.len(), all.len());
+        let mut other = m.clone();
+        other.id = "someone".into();
+        assert_eq!(other.emblem(true), None);
     }
     #[test]
     fn only_an_encrypted_picture_is_fetched() {

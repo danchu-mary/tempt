@@ -432,9 +432,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
     f.add(SLOT, |ui, r| {
         let a = r.center(36.0, 32.0);
-        // 고른 멤버의 그림, 없으면 StellaDesk 로고
-        let draw = match st.cfg.stella.logo().and_then(|m| ui.st.icon(&m.picture())) {
-            Some(b) => Drawn::Face(b),
+        // 고른 멤버의 상징 로고, 없으면 StellaDesk 로고
+        let draw = match st.cfg.stella.logo().and_then(|m| m.emblem(c.dark)).and_then(|k| ui.st.icon(&k)) {
+            Some(b) => Drawn::Icon(b, 1.0),
             None => ui.st.icon(crate::icons::MARK).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
         };
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, magnify: true });

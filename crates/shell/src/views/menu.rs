@@ -134,7 +134,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(if now == id { g::CHECK } else { NONE }, label, act)
             };
             let mut v = vec![line("", if logo { tr("Default") } else { tr("Most viewers") })];
-            v.extend(st.cfg.stella.members().iter().map(|m| line(&m.id, &super::bar::name(m))));
+            // 로고는 상징 로고가 있는 멤버만
+            v.extend(st.cfg.stella.members().iter().filter(|m| !logo || m.emblem(true).is_some()).map(|m| line(&m.id, &super::bar::name(m))));
             v
         }
         Menu::Power => vec![

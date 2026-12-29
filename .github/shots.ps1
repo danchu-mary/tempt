@@ -93,9 +93,10 @@ Shot 'real-1-started'
 $mine = New-Object System.Windows.Automation.PropertyCondition($auto::ProcessIdProperty, $real.Id)
 & $exe
 Start-Sleep 5
-$size = Button (Tree 'tree-real-settings') { param($n) $n -eq '크게' }
-if ($size) { Click $size } else { '크기 버튼을 찾지 못했습니다.' }
 $kept = @()
+# 크기 선택지는 라디오 버튼이고 이름은 "크게, 크기"
+$size = Tree 'tree-real-settings' | Where-Object { $_.Current.Name -like '크게,*' } | Select-Object -First 1
+if ($size) { Click $size } else { '크기 버튼을 찾지 못했습니다.'; $kept += $false }
 foreach ($wait in 2, 6, 20) {
     Start-Sleep $wait
     Shot "real-2-after-change-$wait"

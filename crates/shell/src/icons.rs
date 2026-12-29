@@ -29,6 +29,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();
     }
+    if let Some(rest) = key.strip_prefix(smooth_core::stella::EMBLEM) {
+        return crate::stella::emblem(rest);
+    }
     if let Some(rest) = key.strip_prefix(smooth_core::stella::PICTURE) {
         return crate::stella::picture(rest);
     }
