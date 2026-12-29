@@ -37,6 +37,7 @@ pub fn run(args: &[String]) -> Result<()> {
         smooth_core::i18n::set_language(args.iter().find(|a| smooth_core::i18n::find(a).is_some()).map_or("en", |a| a.as_str()));
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(smooth_core::i18n::tag());
+        SCROLL.store(val("scroll").and_then(|s| s.parse().ok()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         let name = args.first().map_or("bar", |s| s.as_str());
@@ -404,6 +405,9 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 }
 
 /// One view the way the compositor would show it.
+/// 본문을 이만큼 내려서 그림: `scroll=450`
+static SCROLL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
@@ -433,7 +437,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            let down = (SCROLL.load(std::sync::atomic::Ordering::Relaxed) as f32).min((h - r.h).max(0.0));
+            p.inner(rect(r.x, r.y - down, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;

@@ -86,9 +86,24 @@ Tree 'tree-settings' | Out-Null
 Start-Sleep 2
 Copy-Item (Join-Path $dir '*.txt'), (Join-Path $dir '*.toml') $shots -ErrorAction SilentlyContinue
 
-# 시연 데이터로 그린 화면: 언어별 설정 페이지와 멤버 목록
+# 시연 데이터로 그린 화면: 설정의 모든 탭을 끝까지, 그리고 멤버 목록과 막대
+$pages = 'stella', 'general', 'look', 'bar', 'home', 'search', 'alerts', 'keys', 'feeds', 'privacy', 'about'
+$n = 0
+foreach ($page in $pages) {
+    $n++
+    $seen = @()
+    foreach ($down in 0, 440, 880, 1320, 1760, 2200) {
+        $file = Join-Path $shots ('tab-{0:d2}-{1}-{2}.png' -f $n, $page, ($down / 440 + 1))
+        & $exe --render "settings-$page" $file ko scale=1.5 "scroll=$down" | Out-Null
+        if (-not (Test-Path $file)) { break }
+        # 더 내려갈 곳이 없으면 같은 그림이 나옴
+        $hash = (Get-FileHash $file).Hash
+        if ($seen -contains $hash) { Remove-Item $file; break }
+        $seen += $hash
+    }
+}
 foreach ($lang in 'ko', 'ja', 'en') {
-    foreach ($view in 'settings-stella', 'settings-general', 'settings-bar', 'lives', 'bar') {
+    foreach ($view in 'settings-stella', 'lives', 'bar') {
         & $exe --render $view (Join-Path $shots "render-$view-$lang.png") $lang scale=1.5 | Out-Null
     }
 }
