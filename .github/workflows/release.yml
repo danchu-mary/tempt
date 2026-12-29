@@ -32,7 +32,18 @@ jobs:
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
         run: test "$(target/release/stelladesk.exe --version | tr -d '\r')" = "StellaDesk ${TAG#v}"
-      - run: mkdir out && cp target/release/stelladesk.exe notes.md out && cd out && sha256sum -t stelladesk.exe > SHA256SUMS.txt
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $at = "${env:ProgramFiles(x86)}\Inno Setup 6"
+            if (-not (Test-Path "$at\ISCC.exe")) { choco install innosetup -y --no-progress }
+            $env:PATH += ";$at"
+          }
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+          iscc /Qp "/DVersion=$v" installer\stelladesk.iss
+          if (-not (Test-Path target\release\StellaDesk-Setup.exe)) { exit 1 }
+      - run: mkdir out && cp target/release/stelladesk.exe target/release/StellaDesk-Setup.exe notes.md out && cd out && sha256sum -t stelladesk.exe StellaDesk-Setup.exe > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -63,6 +74,8 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
-          subject-path: out/stelladesk.exe
+          subject-path: |
+            out/stelladesk.exe
+            out/StellaDesk-Setup.exe
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" out/stelladesk.exe out/SHA256SUMS.txt --verify-tag --title "StellaDesk ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" out/StellaDesk-Setup.exe out/stelladesk.exe out/SHA256SUMS.txt --verify-tag --title "StellaDesk ${TAG#v}" --notes-file out/notes.md

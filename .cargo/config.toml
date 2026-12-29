@@ -1,0 +1,6 @@
+# C 런타임을 exe에 넣어 VCRUNTIME140.dll 없이도 실행되게 함
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -53,17 +53,20 @@ channel = "a6c4ddb09cdb160478996007bff35296"   # chzzk.naver.com/ 뒤의 32자
 
 ## 받기
 
-[릴리스 페이지](https://github.com/tabiluv/stella_desk/releases/latest)에서 `stelladesk.exe`를 받으세요. Windows 11 x64용이며 파일 하나입니다.
+[릴리스 페이지](https://github.com/tabiluv/stella_desk/releases/latest)에서 `StellaDesk-Setup.exe`를 받아 실행하세요. Windows 11 x64용입니다.
 
-1. `stelladesk.exe`를 실행하면 언어, 스텔라, 모양, 작업 표시줄 대체 여부를 차례로 묻습니다.
-2. 계속 쓰려면 `stelladesk.exe --install`을 실행하세요. 프로그램 폴더에 복사하고 시작 메뉴에 바로 가기를 만듭니다.
+1. 설치 프로그램이 프로그램 폴더에 복사하고 시작 메뉴에 바로 가기를 만듭니다. 관리자 권한은 필요 없습니다.
+2. 처음 실행하면 언어, 스텔라, 모양, 작업 표시줄 대체 여부를 차례로 묻습니다.
 3. 새 버전이 나오면 프로그램이 알려 주며, *설정 → 정보*에서 업데이트할 수 있습니다.
+4. 제거는 Windows의 *설정 → 앱 → 설치된 앱*에서 합니다.
+
+설치하지 않고 써 보려면 같은 페이지의 `stelladesk.exe`를 받으세요. 파일 하나로 실행되며, `stelladesk.exe --install`은 설치 프로그램과 같은 일을 합니다.
 
 서명되지 않은 프로그램이라 처음 실행할 때 Windows가 경고를 띄울 수 있습니다. *추가 정보 → 실행*을 누르세요.
 받은 파일은 릴리스에 함께 있는 `SHA256SUMS.txt`와 비교해 확인할 수 있습니다.
 
 ```
-certutil -hashfile stelladesk.exe SHA256
+certutil -hashfile StellaDesk-Setup.exe SHA256
 ```
 
 ```
