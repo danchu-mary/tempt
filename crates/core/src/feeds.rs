@@ -11,6 +11,20 @@ pub struct Town {
     pub lon: f64,
 }
 
+/// 검색 엔진이 답한 연관 검색어: `["질문", ["답", …]]`. 질문과 같은 답은 뺌
+pub fn suggestions(json: &str, query: &str) -> Vec<String> {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    let mut out: Vec<String> = vec![];
+    for s in v[1].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let s = s.trim();
+        if !s.is_empty() && !s.eq_ignore_ascii_case(query.trim()) && !out.iter().any(|o| o == s) {
+            out.push(s.to_string());
+        }
+    }
+    out.truncate(6);
+    out
+}
+
 /// Open-Meteo's geocoding answer: every town of that name, so the user can pick.
 pub fn towns(json: &str) -> Vec<Town> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
@@ -139,6 +153,13 @@ pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn suggestions_leave_out_the_question_and_repeats() {
+        let got = suggestions(r#"["rust",["rust","rust lang","rust lang","rust 게임",""],[],{"x":1}]"#, "Rust");
+        assert_eq!(got, ["rust lang", "rust 게임"]);
+        assert!(suggestions("not json", "x").is_empty());
+        assert_eq!(suggestions(r#"["a",["1","2","3","4","5","6","7","8"]]"#, "a").len(), 6);
+    }
     #[test]
     fn picks_a_london() {
         let t = towns(

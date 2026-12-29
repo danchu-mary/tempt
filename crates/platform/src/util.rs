@@ -327,6 +327,17 @@ pub fn user_name() -> String {
     std::env::var("USERNAME").unwrap_or_default()
 }
 
+/// Windows 계정 사진의 경로. 사진을 정하지 않은 계정에는 없음.
+pub fn user_picture() -> Option<String> {
+    use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+    let home = std::env::var("USERPROFILE").ok()?;
+    // 프로필 폴더가 같은 계정의 SID를 찾음
+    let list = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+    let sid = reg_keys(HKEY_LOCAL_MACHINE, list).into_iter().find(|k| reg_text(HKEY_LOCAL_MACHINE, &format!(r"{list}\{k}"), "ProfileImagePath").is_some_and(|p| p.eq_ignore_ascii_case(&home)))?;
+    let key = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\{sid}");
+    ["Image96", "Image192", "Image208", "Image240", "Image64", "Image48"].into_iter().filter_map(|n| reg_text(HKEY_LOCAL_MACHINE, &key, n)).find(|p| std::path::Path::new(p).exists())
+}
+
 pub mod session {
     //! Lock, sleep, sign out, restart, shut down.
     use windows::core::*;

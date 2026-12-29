@@ -65,13 +65,20 @@ pub fn draw(ui: &mut Ui) {
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
-    let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
-    ui.p.fill(pic, 15.0, c.accent);
+    let pic = rect(me.x + 5.0, me.cy() - 15.0, 30.0, 30.0);
     let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
-    let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
-    ui.center(&initial, pic, 13.5, 600, c.on_accent);
-    ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
+    match &st.me {
+        Some(b) => ui.p.image(b, pic, 15.0, 1.0),
+        None => {
+            ui.p.fill(pic, 15.0, c.accent);
+            let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
+            ui.center(&initial, pic, 13.5, 600, c.on_accent);
+        }
+    }
+    let wide = ui.p.measure(name, 13.0, 600).min(me.w - 62.0);
+    ui.text(name, rect(pic.right() + 10.0, me.y, wide + 2.0, me.h), 13.0, 600, c.text);
+    // 누르는 자리는 사진과 이름만큼만, 패널 안쪽에
+    ui.spot(rect(me.x, me.y, 5.0 + 30.0 + 10.0 + wide + 14.0, me.h), tr("Account settings"), me.h / 2.0, Act::Url("ms-settings:yourinfo".into()));
     for (gl, l, act) in [
         // Behind a menu, so that no single click turns the computer off.
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
@@ -152,7 +159,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
     let mut side = a.cut_right(a.w * 0.4);
     a.cut_right(14.0);
     if st.results.is_empty() {
-        ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
+        ui.empty(a, g::SEARCH, tr("Nothing found"), &st.draft(Field::Search));
         return;
     }
     for (i, h) in st.results.iter().take(ROWS).enumerate() {

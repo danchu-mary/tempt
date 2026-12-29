@@ -280,7 +280,7 @@ impl App {
             _ => None,
         };
         if self.soft {
-            let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
+            let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(|p| crate::overlay::panel_owner(&self.st, p)) == Some(i)));
             match (&windows, self.panel()) {
                 (Some(a), Some(What::Windows(b))) if a == b => self.cancel(Tick::Unhover),
                 // From one app to the next without waiting.
@@ -738,6 +738,7 @@ impl App {
             win::Ime::Preedit(s, cursor) => {
                 self.st.drafts.entry(f).or_default().set_preedit(&s, cursor);
                 self.dirty |= topic::EDIT;
+                self.edited(f);
             }
             win::Ime::Commit(s) => {
                 let changed = !s.is_empty();
@@ -776,7 +777,7 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                (self.st.results, self.st.selected) = (crate::search::results(&self.st, &self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -1057,6 +1058,9 @@ impl App {
                     self.open(What::Home, Some(self.here()), None);
                 } else {
                     self.st.tab = Tab::Notes;
+                    if self.panel() != Some(&What::Home) {
+                        self.st.home_at = Island::Pill;
+                    }
                     toggle(self, What::Home, false);
                 }
             }
@@ -1244,6 +1248,7 @@ impl App {
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
+                        self.st.home_at = Island::Pill;
                         self.open_soft(What::Home, m, r);
                     }
                 }

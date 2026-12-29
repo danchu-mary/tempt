@@ -53,10 +53,14 @@ impl App {
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
+                // 홈 패널은 누른 섬에서 펼쳐짐: 시계면 상태 섬, 아니면 알약
+                if w == What::Home && !self.is_open(&w, at.monitor) {
+                    self.st.home_at = if at.slot == Slot::Bar(smooth_core::config::Island::Status) { smooth_core::config::Island::Status } else { smooth_core::config::Island::Pill };
+                }
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&self.st, &w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }

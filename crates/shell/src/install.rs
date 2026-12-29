@@ -10,6 +10,9 @@ use std::process::Command;
 use std::time::Duration;
 use windows::core::{w, Error, HSTRING};
 use windows::Win32::Foundation::E_FAIL;
+
+/// 설치된 앱 목록에 보이는 게시자. 저작권 표시는 LICENSE와 NOTICE에 그대로 있음
+const PUBLISHER: &str = "Stellarium";
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -81,7 +84,7 @@ pub fn install() -> Done {
     for (k, v) in [
         ("DisplayName", APP),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", env!("CARGO_PKG_AUTHORS")),
+        ("Publisher", PUBLISHER),
         ("DisplayIcon", &path),
         ("InstallLocation", &home().to_string_lossy()),
         ("UninstallString", &format!("\"{path}\" --uninstall")),

@@ -268,14 +268,16 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// The whole row is interactive. Padding positions only the switch itself.
     pub fn toggle(&mut self, r: Rect, pad: f32, radius: f32, on: bool, label: &str, act: Act) {
-        self.draw_toggle(r, pad, on);
+        self.draw_toggle(r, pad, on, label);
         self.spot(r, label, radius, act).role = Role::Toggle(on);
     }
-    fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
+    fn draw_toggle(&mut self, r: Rect, pad: f32, on: bool, label: &str) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
         self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
         let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
-        self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+        // 손잡이는 따로 움직이는 그림이라 켜고 끌 때 미끄러짐
+        let knob = rect(x - 8.5, t.cy() - 8.5, 17.0, 17.0);
+        self.out.sprites.push(Sprite { key: format!("sw:{label}"), r: knob, draw: Drawn::Dot(if on { self.c.on_accent } else { self.c.dim }), magnify: false });
     }
     /// A thick slider with an icon inside.
     pub fn slider(&mut self, r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {

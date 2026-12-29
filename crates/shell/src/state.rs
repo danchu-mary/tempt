@@ -354,6 +354,8 @@ pub struct State {
     /// Local time in seconds.
     pub now: i64,
     pub user: String,
+    /// Windows 계정 사진
+    pub me: Option<Rc<Bitmap>>,
 
     pub apps: Vec<os::apps::App>,
     pub wins: Vec<os::wins::Win>,
@@ -428,6 +430,8 @@ pub struct State {
     pub tab: Tab,
     pub day: Date,
     pub month: bool,
+    /// 홈 패널이 펼쳐지는 섬: 누른 곳(알약 또는 시계)
+    pub home_at: Island,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -456,6 +460,7 @@ impl State {
             accent,
             now,
             user: String::new(),
+            me: None,
             apps: vec![],
             wins: vec![],
             owner: Default::default(),
@@ -514,6 +519,7 @@ impl State {
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
+            home_at: Island::Pill,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -542,8 +548,13 @@ impl State {
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
     }
-    pub fn draft(&self, f: Field) -> &str {
-        self.drafts.get(&f).map_or("", |t| t.text.as_str())
+    /// 조합 중인 글자도 들어 있음: 한글은 글자를 다 쓰기 전에도 찾음
+    pub fn draft(&self, f: Field) -> std::borrow::Cow<'_, str> {
+        match self.drafts.get(&f) {
+            Some(t) if t.composing() => t.display_text().into(),
+            Some(t) => t.text.as_str().into(),
+            None => "".into(),
+        }
     }
     /// Which of the listed clips to begin with: the one copied last. Those kept for good stand above
     /// it. In a search the best is always the first.

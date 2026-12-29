@@ -49,14 +49,17 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     if st.cfg.bar.floating_panels {
         None
     } else {
-        panel_owner(w)
+        panel_owner(st, w)
     }
 }
 
 /// The island that normally expands, even when the panel is set to float.
-pub fn panel_owner(w: &What) -> Option<Island> {
+pub fn panel_owner(st: &State, w: &What) -> Option<Island> {
     match w {
-        What::Home | What::Code | What::Clips | What::Shot | What::Update | What::Lives => Some(Island::Pill),
+        // 홈 패널은 누른 곳에서, 음악 패널은 음악 버블에서 펼쳐짐
+        What::Home => Some(st.home_at),
+        What::Widget(Island::Music) => Some(Island::Music),
+        What::Code | What::Clips | What::Shot | What::Update | What::Lives => Some(Island::Pill),
         // 시작 메뉴는 앱 섬에서 펼쳐짐
         What::Start => Some(Island::Apps),
         What::Quick(_) => Some(Island::Status),
@@ -416,7 +419,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if st.cfg.bar.floating_panels && panel_owner(st, w).is_some() => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -999,6 +1002,10 @@ mod tests {
             assert_eq!(grows_from(&st, &What::Start), (!floating).then_some(Island::Apps));
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Memory)), None);
+            assert_eq!(grows_from(&st, &What::Widget(Island::Music)), (!floating).then_some(Island::Music));
+            st.home_at = Island::Status;
+            assert_eq!(grows_from(&st, &What::Home), (!floating).then_some(Island::Status));
+            st.home_at = Island::Pill;
         }
     }
     #[test]

@@ -214,7 +214,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     }
                     if flags & GCS_COMPSTR.0 != 0 {
                         if let Some(s) = ime_string(c, GCS_COMPSTR) {
-                            let cur = ime_cursor(c, &s);
+                            // 한글 입력기는 조합 중인 글자 앞을 커서 자리로 알려 줌: 글자 뒤에 둠
+                            let hangul = s.chars().all(|c| matches!(c, '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}' | '\u{ac00}'..='\u{d7a3}'));
+                            let cur = if flags & GCS_CURSORPOS.0 == 0 || hangul { s.chars().count() } else { ime_cursor(c, &s) };
                             push(Ev::Ime(Ime::Preedit(s, cur)));
                         }
                     } else if flags == 0 {

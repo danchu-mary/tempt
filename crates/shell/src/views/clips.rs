@@ -65,7 +65,7 @@ pub fn draw(ui: &mut Ui) {
 
     if st.clips.is_empty() {
         if !st.draft(Field::Clips).trim().is_empty() {
-            return ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Clips));
+            return ui.empty(a, g::SEARCH, tr("Nothing found"), &st.draft(Field::Clips));
         }
         if !st.cfg.feeds.clipboard {
             ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::STASH, tr("What you copy is not remembered"), tr("You decide that in the settings, under Privacy"));

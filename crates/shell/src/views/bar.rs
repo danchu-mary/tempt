@@ -12,7 +12,8 @@ use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::stella::{count, Member};
 use smooth_core::{rect, Rect};
 
-pub const H: f32 = 40.0;
+// 모든 섬이 스텔라버블과 같은 높이
+pub const H: f32 = PILL_H;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
@@ -145,7 +146,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Music => Some((st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home))),
+        Island::Music => Some((st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Widget(Island::Music)))),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }

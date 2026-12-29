@@ -6,7 +6,7 @@ fn main() {
         .set_manifest_file("res/smooth.manifest")
         .set("ProductName", "StellaDesk")
         .set("FileDescription", "StellaDesk")
-        .set("CompanyName", "StellaDesk contributors")
+        .set("CompanyName", "Stellarium")
         .set("OriginalFilename", "stelladesk.exe")
         .set("InternalName", "stelladesk")
         .set("LegalCopyright", "Smooth contributors and StellaDesk contributors, GPL-3.0");

@@ -79,6 +79,16 @@ impl Engine {
         };
         format!("{base}{}", crate::search::encode(q))
     }
+    /// 연관 검색어를 묻는 주소. 넷 다 `["질문", ["답", …]]` 꼴로 답함
+    pub fn suggest_url(self, q: &str, lang: &str) -> String {
+        let q = crate::search::encode(q);
+        match self {
+            Engine::Google => format!("https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&hl={lang}&q={q}"),
+            Engine::DuckDuckGo => format!("https://duckduckgo.com/ac/?type=list&q={q}"),
+            Engine::Bing => format!("https://api.bing.com/osjson.aspx?query={q}"),
+            Engine::Brave => format!("https://search.brave.com/api/suggest?q={q}"),
+        }
+    }
     pub fn name(self) -> &'static str {
         match self {
             Engine::Google => "Google",
@@ -283,6 +293,8 @@ pub struct WeatherCfg {
 pub struct SearchCfg {
     pub engine: Engine,
     pub files: bool,
+    /// 입력한 글자를 검색 엔진에 보내 연관 검색어를 받음
+    pub suggest: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
@@ -407,7 +419,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, files: true, suggest: true, recent: true, all_apps: true }
     }
 }
 impl Default for Alerts {

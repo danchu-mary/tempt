@@ -69,6 +69,8 @@ struct Body {
     total: f32,
     scroll: f32,
     out: Out,
+    /// 목록 안에서 미끄러지는 점: 토글의 손잡이
+    dots: HashMap<String, (Frame, smooth_core::color::Color)>,
 }
 
 impl Body {
@@ -89,7 +91,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default(), dots: HashMap::new() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -131,6 +133,28 @@ impl Body {
                 }
                 kids.InsertAtBottom(&l.visual)?;
             }
+        }
+        // 선언된 점을 화면의 점과 맞춤: 옮기고, 색을 바꾸고, 더하고, 뺌
+        let mut old = std::mem::take(&mut self.dots);
+        for s in &self.out.sprites {
+            let Drawn::Dot(col) = s.draw else { continue };
+            let (f, was) = match old.remove(&s.key) {
+                Some(d) => d,
+                None => {
+                    let f = Frame::new(cx.gfx, (self.area.w * k, self.total * k), 0.0, col)?;
+                    kids.InsertAtTop(&f.visual)?;
+                    (f, col)
+                }
+            };
+            if was != col {
+                f.color(cx.gfx, col)?;
+            }
+            let r = px(s.r, k);
+            f.go(r, r.h / 2.0, cx.motion.follow(), Duration::ZERO)?;
+            self.dots.insert(s.key.clone(), (f, col));
+        }
+        for (_, (f, _)) in old {
+            kids.Remove(&f.visual)?;
         }
         match self.out.ring {
             Some((r, q)) => {

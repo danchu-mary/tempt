@@ -141,7 +141,10 @@ fn player_target(st: &State, source: &str) -> Option<Act> {
     Some(Act::Launch(st.apps[idx].id.clone()))
 }
 
-fn media(ui: &mut Ui, r: Rect) {
+/// 음악 버블에서 펼쳐지는 패널의 크기: 음악 카드 하나
+pub const MUSIC: (f32, f32) = (420.0, 136.0);
+
+pub(super) fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);

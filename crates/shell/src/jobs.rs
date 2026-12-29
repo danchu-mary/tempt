@@ -49,6 +49,8 @@ pub enum Msg {
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
+    /// 검색어와 그 연관 검색어
+    Suggest(String, Vec<String>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
@@ -313,6 +315,21 @@ pub fn files(link: &Link, query: String) {
                 hits.extend(more);
                 link.send(Msg::Files(query, hits));
             }
+        }
+    });
+}
+
+static ASKED: AtomicU64 = AtomicU64::new(0);
+/// 검색 엔진에 연관 검색어를 물음
+pub fn suggest(link: &Link, engine: smooth_core::config::Engine, query: String) {
+    let link = link.clone();
+    let turn = ASKED.fetch_add(1, SeqCst) + 1;
+    let lang = smooth_core::i18n::language_code().split('-').next().unwrap_or("en").to_string();
+    thread("suggest", move || {
+        let found = os::web::get(&engine.suggest_url(&query, &lang)).map(|j| feeds::suggestions(&j, &query)).unwrap_or_default();
+        // 그사이 다른 글자를 입력했을 수 있음
+        if ASKED.load(SeqCst) == turn {
+            link.send(Msg::Suggest(query, found));
         }
     });
 }

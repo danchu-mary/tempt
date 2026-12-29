@@ -256,6 +256,7 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
+        st.me = util::user_picture().and_then(|p| os::image::load(&p, 96).ok()).map(|p| Bitmap::new(p.w, p.h, p.bgra));
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
@@ -632,6 +633,9 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
+                if self.st.cfg.search.suggest && q.chars().count() >= 2 {
+                    jobs::suggest(&self.link, self.st.cfg.search.engine, q.clone());
+                }
                 if self.st.cfg.search.files && q.chars().count() >= 2 {
                     jobs::files(&self.link, q);
                 }
@@ -946,6 +950,7 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+                self.keep_music_panel();
             }
             Msg::Levels(v) => {
                 let playing = st.track.as_ref().is_some_and(|t| t.playing);
@@ -1111,6 +1116,15 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
+            Msg::Suggest(q, v) => {
+                if st.draft(Field::Search).trim() == q {
+                    st.results.retain(|h| !crate::search::suggested(h));
+                    let e = st.cfg.search.engine;
+                    st.results.extend(v.iter().enumerate().map(|(i, s)| crate::search::suggest_hit(e, s, i)));
+                    crate::search::sort(&mut st.results);
+                    self.dirty |= topic::SEARCH;
+                }
+            }
             Msg::Weather(w) => match w {
                 Some(w) => {
                     st.weather = Some(w);
@@ -1138,6 +1152,7 @@ impl App {
                     self.dirty |= topic::STELLA | topic::PILL;
                 }
                 self.went_live(news);
+                self.keep_music_panel();
             }
             Msg::Plans(v, events) => {
                 st.stella_events = events;
@@ -1657,11 +1672,12 @@ impl App {
             What::Weather | What::Quick(_) => Island::Status,
             What::Start => Island::Apps,
             What::Windows(_) => Island::Apps,
+            What::Home => self.st.home_at,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
+            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&self.st, &what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
@@ -1808,6 +1824,12 @@ impl App {
             if let Some(screen) = self.screen(p.monitor) {
                 screen.vanish(true);
             }
+        }
+    }
+    /// 음악 버블이 사라지면 거기서 펼쳐진 패널도 닫힘
+    fn keep_music_panel(&mut self) {
+        if self.panel() == Some(&What::Widget(Island::Music)) && !self.st.side_music() {
+            self.close(true);
         }
     }
     pub fn forget_password(&mut self) {

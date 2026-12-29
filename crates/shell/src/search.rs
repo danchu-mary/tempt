@@ -94,6 +94,14 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     h
 }
 
+/// 연관 검색어 하나: 누르면 그 말로 검색. 웹 검색 바로 아래에 받은 순서대로 놓임
+pub fn suggest_hit(e: smooth_core::config::Engine, s: &str, nth: usize) -> Hit {
+    hit(s, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::SEARCH), tr("Suggestion"), Act::Url(e.url(s)), 39 - nth as i32)
+}
+pub fn suggested(h: &Hit) -> bool {
+    h.kind == tr("Suggestion")
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -170,7 +178,7 @@ pub fn sort(v: &mut [Hit]) {
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
     if !v.is_empty() {
-        v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
+        v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_)) || suggested(h)).cloned());
         sort(&mut v);
     }
     v
