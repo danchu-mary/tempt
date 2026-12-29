@@ -138,9 +138,46 @@ pub fn hide() {
         RETURNED.store(false, SeqCst);
         // Out of sight first: that needs no answer.
         cover();
+        veil();
         set_state(ABS_AUTOHIDE);
         cover();
+        veil();
     });
+}
+/// 우리가 투명하게 만든 작업 표시줄에 남기는 표시: 다른 프로세스도 읽음
+const VEILED: PCWSTR = w!("StellaDeskVeiled");
+
+/// Explorer는 설정이 바뀌거나 화면이 달라질 때 작업 표시줄을 다시 내보임. 숨기기 전까지 잠깐 보이지 않도록
+/// 아예 투명하게 해 둠. Explorer의 답을 기다리는 일이라 `ask` 안에서만 부름.
+fn veil() {
+    if RETURNED.load(SeqCst) || !hidden() {
+        return;
+    }
+    for h in explorer_bars() {
+        unsafe {
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            if ex & WS_EX_LAYERED.0 as isize == 0 {
+                SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize);
+                let _ = SetPropW(h, VEILED, Some(HANDLE(1 as _)));
+            }
+            let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
+        }
+    }
+}
+/// 투명하게 한 것을 되돌림
+fn unveil(bars: &[HWND]) {
+    for h in bars {
+        unsafe {
+            let ex = GetWindowLongPtrW(*h, GWL_EXSTYLE);
+            if ex & WS_EX_LAYERED.0 as isize != 0 {
+                let _ = SetLayeredWindowAttributes(*h, COLORREF(0), 255, LWA_ALPHA);
+            }
+            // 우리가 붙인 속성만 뗌
+            if RemovePropW(*h, VEILED).is_ok_and(|p| !p.is_invalid()) {
+                SetWindowLongPtrW(*h, GWL_EXSTYLE, ex & !(WS_EX_LAYERED.0 as isize));
+            }
+        }
+    }
 }
 /// Hide what Explorer has shown again.
 pub fn cover() {
@@ -161,6 +198,7 @@ pub fn cover_again() {
     cover();
     ask(|| {
         if !RETURNED.load(SeqCst) && hidden() {
+            veil();
             set_state(ABS_AUTOHIDE);
             cover();
         }
@@ -182,6 +220,7 @@ pub fn restore() {
         return;
     }
     RETURNED.store(true, SeqCst);
+    unveil(&bars);
     let show = || {
         for h in &bars {
             unsafe {

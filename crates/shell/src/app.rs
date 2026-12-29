@@ -1525,7 +1525,8 @@ impl App {
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
-            let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
+            // 설정처럼 화면 가운데에 뜬 창은 막대를 붙잡지 않음
+            let busy = self.shown.panel.as_ref().is_some_and(|p| !in_the_middle(&p.what)) || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
             } else {
@@ -1608,7 +1609,8 @@ impl App {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
     }
     fn near(&self, s: &Overlay) -> bool {
-        self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
+        // 막대가 차지하는 띠를 조금 넘는 곳까지
+        self.depth(s).is_some_and(|d| (d as f32) < (crate::layout::STRIP + 10.0) * s.scale)
     }
 
     fn power(&mut self) -> bool {
