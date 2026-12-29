@@ -115,7 +115,6 @@ pub enum Field {
     Timer,
     WifiPassword,
     Town,
-    Calendar,
     Name,
     Filter,
     /// The search in what was copied.
@@ -401,7 +400,10 @@ pub struct State {
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
+    /// 캘린더에 보일 일정: 스텔라이브 일정과 Windows 캘린더를 합친 것
     pub events: Vec<Event>,
+    pub stella_events: Vec<Event>,
+    pub system_events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub stash: Stash,
@@ -501,6 +503,8 @@ impl State {
             fonts: vec![],
             schedule: Default::default(),
             schedule_at: None,
+            stella_events: vec![],
+            system_events: vec![],
             logo_tint: None,
             update: Update::default(),
             wallpaper: None,
@@ -606,6 +610,11 @@ impl State {
         }
         let all = self.cfg.stella.members();
         smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.first).into_iter().cloned().collect()
+    }
+    /// 두 곳의 일정을 시작 순으로 합침
+    pub fn merge_events(&mut self) {
+        self.events = self.stella_events.iter().chain(&self.system_events).cloned().collect();
+        self.events.sort_by_key(|e| e.start);
     }
     /// 방송이 스텔라버블을 차지한 동안 재생 중인 음악은 옆의 버블로 감
     pub fn side_music(&self) -> bool {

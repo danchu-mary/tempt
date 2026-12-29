@@ -144,8 +144,9 @@ fn list(v: &'static str) -> Vec<&'static str> {
 
 /// The `key = value` lines that begin with `@`, or the others.
 fn lines(source: &'static str, head: bool) -> impl Iterator<Item = (&'static str, &'static str)> {
-    let lines = source.lines().skip_while(move |l| !head && l.starts_with('@')).take_while(move |l| !head || l.starts_with('@'));
-    lines.filter_map(|l| l.trim_start_matches('@').split_once(" = ")).map(|(k, v)| (k, v.trim()))
+    // #으로 시작하는 줄은 설명, 빈 줄은 구분
+    let lines = source.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).skip_while(move |l| !head && l.starts_with('@')).take_while(move |l| !head || l.starts_with('@'));
+    lines.filter_map(|l| l.trim_start_matches('@').split_once(" = ")).map(|(k, v)| (k, v.split("  # ").next().unwrap_or(v).trim()))
 }
 
 impl Head {
@@ -380,6 +381,14 @@ fn duration_units(s: String) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn an_example_after_a_text_is_not_shown() {
+        // 줄 끝의 예시와 설명 줄은 문구에 들어가지 않음
+        let t = Texts::parse("# 설명\n\nThis is {} = {}를 소개합니다  # 예: StellaDesk를 소개합니다\nA # B = 가 # 나\n");
+        assert_eq!(t.one["This is {}"], "{}를 소개합니다");
+        assert_eq!(t.one["A # B"], "가 # 나");
+        assert_eq!(t.one.len(), 2);
+    }
+    #[test]
     fn own_wording_comes_first() {
         // 머리말 줄은 건너뛰고 문구만 읽음
         let t = Texts::parse("@name = x\nStart = 열기\nwindow|windows = 창 {}\n");
@@ -474,7 +483,7 @@ mod tests {
         for l in LOCALES.iter().skip(1) {
             let c = l.texts();
             let mut lines = HashSet::new();
-            for line in l.source.lines().filter(|l| !l.starts_with('@')) {
+            for line in l.source.lines().filter(|l| !l.is_empty() && !l.starts_with(['@', '#'])) {
                 let (key, value) = line.split_once(" = ").expect("invalid translation entry");
                 assert!(lines.insert(key), "{}: duplicate key: {key}", l.code);
                 assert!(!value.trim().is_empty(), "{}: empty translation: {key}", l.code);

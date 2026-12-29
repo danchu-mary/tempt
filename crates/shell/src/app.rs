@@ -658,9 +658,8 @@ impl App {
                 }
             }
             Tick::Calendars => {
-                let urls = self.st.cfg.feeds.calendars.clone();
-                if !urls.is_empty() {
-                    jobs::calendars(&self.link, urls);
+                if self.st.cfg.feeds.system_calendar {
+                    jobs::calendars(&self.link);
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
@@ -1125,7 +1124,8 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Msg::Events(v) => {
-                st.events = v;
+                st.system_events = v;
+                st.merge_events();
                 self.dirty |= topic::AGENDA;
             }
             Msg::Lives(v) => {
@@ -1139,7 +1139,10 @@ impl App {
                 }
                 self.went_live(news);
             }
-            Msg::Plans(v) => {
+            Msg::Plans(v, events) => {
+                st.stella_events = events;
+                st.merge_events();
+                self.dirty |= topic::AGENDA;
                 if v != st.schedule {
                     st.schedule = v;
                     self.dirty |= topic::STELLA | topic::PILL;
@@ -2158,8 +2161,10 @@ impl App {
             self.st.towns.clear();
             self.later(Tick::Weather, 0);
         }
-        if was.feeds.calendars != now.feeds.calendars {
-            self.st.events.clear();
+        if was.feeds.system_calendar != now.feeds.system_calendar {
+            self.st.system_events.clear();
+            self.st.merge_events();
+            self.dirty |= topic::AGENDA;
             self.later(Tick::Calendars, 0);
         }
         if now.reads_notifications() != self.to.notes.is_some() {
@@ -2188,6 +2193,9 @@ impl App {
         }
         if was.stella.schedule != now.stella.schedule || was.stella.members != now.stella.members {
             self.st.schedule.clear();
+            self.st.stella_events.clear();
+            self.st.merge_events();
+            self.dirty |= topic::AGENDA;
             self.st.schedule_at = None;
             self.later(Tick::Plans, 0);
         }

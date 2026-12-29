@@ -512,7 +512,8 @@ pub fn greeting(st: &State) -> String {
     if name.is_empty() {
         hello.into()
     } else {
-        format!("{hello}, {name}")
+        // 인사와 호칭을 잇는 방식도 언어 파일에서 정함
+        tr("{}, {}").replacen("{}", hello, 1).replacen("{}", name, 1)
     }
 }
 /// The colour of the album cover, if that is wanted and there is one.

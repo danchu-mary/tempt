@@ -40,28 +40,11 @@ const MEMBERS: &[(&str, &str, &str, &str, &str)] = &[
     ("mary", "토키노 메리", "Tokino Mary", "常乃メリ", "792acf9ca28b42918710327e14b06b68"),
 ];
 
-/// 멤버 상징 로고: id와 스텔라리움 CDN의 경로. 2026-12-29 stellarium.kr 기준. 그림은 저장소에 넣지 않고 받아서 씀
-const EMBLEMS: &[(&str, &str)] = &[
-    ("yuni", "covers/3e/68/3e68b7463f168787adb8ac9338b88466b1e29abaeb655840defcc1a2032ad9c2.png"),
-    ("huya", "covers/c2/2c/c22c6afa6970e3ce68ec59cbda159ea93626406cf32908c83bc60f3438290c4e.png"),
-    ("hina", "covers/fb/77/fb773da8ba3f41f1da43e17d6aca30d3f56fc6ef4d4827c0914e2ec69bffac67.png"),
-    ("mashiro", "covers/08/9c/089cb415908e7d396981f18c5beae0a999e12daa4697308f0f44d70c63330c4a.png"),
-    ("lize", "covers/31/0c/310c362b9152a45620f45d37fc5d2f8948fda8ce0f96d94d30ba3abeec07fc8b.png"),
-    ("tabi", "covers/fc/f8/fcf84f4412c53ef568c67d436a0354d98c0daab62f5d00e15094b4c9819cfcb2.png"),
-    ("shibuki", "covers/19/99/1999c3f4dea606728a3700f8d89a3370c90f99ab04977fcd76f8233bd97a656d.png"),
-    ("rin", "covers/cb/c0/cbc06f2e047975674305997b3d9d1bb4e8f1253e6ce7c9bf0fa329020789a8cf.png"),
-    ("nana", "covers/9b/1f/9b1fb15d3b99d5dc78f191755344842f65018109190a30e758ec468d5bb7a303.png"),
-    ("riko", "covers/dc/cb/dccb36c1c5c38112e5fc629de789d6edfe63401b239c5df0354d0d607ba7c6c3.png"),
-    ("toa", "avatars/c5/7f/c57fd1f2a1b989d11969edf3fb39a2a4e7554fe3e34242fe9384e10ec65b5246.webp"),
-    ("rang", "avatars/b2/e1/b2e12c02b213cc1659819643759fb753e14b9fde353ec7d42bf4fb5d59e7a056.webp"),
-    ("hiyori", "avatars/5d/39/5d3907cd997e3bed1ea23ac283610f9a271bd3b698d62d50b32700cd945fe1d8.webp"),
-    ("mary", "avatars/c7/7d/c77d0c6d18eecbd74f7b5e958e4c56441dc0c1209ed144467e27819de243c372.webp"),
-];
-const CDN: &str = "https://cdn.stellarium.kr/f/";
 /// 상징 로고 그림 키의 머리말
 pub const EMBLEM: &str = "emblem:";
-pub fn emblem_url(id: &str) -> Option<String> {
-    EMBLEMS.iter().find(|e| e.0 == id).map(|e| format!("{CDN}{}", e.1))
+/// 상징 로고가 프로그램에 들어 있는 멤버인지. 기본 멤버만 해당
+pub fn has_emblem(id: &str) -> bool {
+    MEMBERS.iter().any(|m| m.0 == id)
 }
 /// 그림 키에서 id와 어두운 바탕 여부 분리
 pub fn emblem_key(rest: &str) -> Option<(&str, bool)> {
@@ -100,7 +83,7 @@ impl Member {
     }
     /// 상징 로고 그림 키. 흰 로고라 밝은 바탕에서는 어둡게 칠함
     pub fn emblem(&self, dark: bool) -> Option<String> {
-        emblem_url(&self.id).map(|_| format!("{EMBLEM}{}/{}", self.id, if dark { "d" } else { "l" }))
+        has_emblem(&self.id).then(|| format!("{EMBLEM}{}/{}", self.id, if dark { "d" } else { "l" }))
     }
     /// 방송 주소, 방송이 없으면 채널 주소
     pub fn page(&self, live: bool) -> String {
@@ -178,9 +161,37 @@ pub fn kst_day(unix: i64) -> (i64, u32, u32) {
 }
 
 /// StelLight의 하루 일정 주소
-pub fn schedule_url(day: (i64, u32, u32)) -> String {
-    let d = format!("{:04}-{:02}-{:02}", day.0, day.1, day.2);
-    format!("https://stellight.fans/api/v1/schedules?startDateTimeAfter={d}T00:00:00&startDateTimeBefore={d}T23:59:59&size=200&page=0")
+/// 한국 날짜 `from`부터 `to`까지의 일정 주소
+pub fn schedule_url(from: (i64, u32, u32), to: (i64, u32, u32)) -> String {
+    let d = |d: (i64, u32, u32)| format!("{:04}-{:02}-{:02}", d.0, d.1, d.2);
+    format!("https://stellight.fans/api/v1/schedules?startDateTimeAfter={}T00:00:00&startDateTimeBefore={}T23:59:59&size=500&page=0", d(from), d(to))
+}
+
+/// 날짜가 붙은 일정 한 건. 캘린더에 놓을 때 씀
+#[derive(Clone, Debug, PartialEq)]
+pub struct Booked {
+    /// 한국어 멤버 이름
+    pub name: String,
+    /// 한국 날짜
+    pub day: (i64, u32, u32),
+    pub plan: Plan,
+}
+
+/// 일정 응답 해석: 날짜까지
+pub fn booked(json: &str) -> Option<Vec<Booked>> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let rows = v.get("content").and_then(Value::as_array).or_else(|| v.as_array())?;
+    let day = |r: &Value| {
+        let d = r.get("startDateTime")?.as_str()?.split('T').next()?;
+        let mut p = d.split('-');
+        let (y, m, d) = (p.next()?.parse::<i64>().ok()?, p.next()?.parse::<u32>().ok()?, p.next()?.parse::<u32>().ok()?);
+        ((1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
+    };
+    let one = |r: &Value| {
+        let (name, plan) = schedule(&serde_json::json!([r]).to_string())?.pop()?;
+        Some(Booked { name, day: day(r)?, plan })
+    };
+    Some(rows.iter().filter_map(one).collect())
 }
 
 /// 일정 응답 해석: 한국어 이름과 일정
@@ -278,6 +289,15 @@ mod tests {
         assert_eq!(live("<html>"), None);
     }
     #[test]
+    fn a_schedule_keeps_its_day() {
+        let json = r#"{"content":[{"stellarNameKor":"아라하시 타비","title":"노래 방송","startDateTime":"2026-12-30T20:00:00","isFixedTime":true},{"stellarNameKor":"아오쿠모 린","title":"휴방","startDateTime":"2026-12-31T00:00:00","isFixedTime":false},{"stellarNameKor":"","title":"x","startDateTime":"2026-12-31T00:00:00"}]}"#;
+        let b = booked(json).unwrap();
+        assert_eq!(b.len(), 2);
+        assert_eq!((b[0].day, b[0].plan.at, b[0].plan.title.as_str()), ((2026, 12, 30), Some(20 * 60), "노래 방송"));
+        assert_eq!((b[1].day, b[1].plan.at), ((2026, 12, 31), None));
+        assert!(schedule_url((2026, 12, 22), (2027, 1, 28)).contains("After=2026-12-22T00:00:00&startDateTimeBefore=2027-01-28T23:59:59"));
+    }
+    #[test]
     fn an_emblem_has_a_key_only_when_there_is_one() {
         let all = defaults();
         let m = all.iter().find(|m| m.id == "tabi").unwrap();
@@ -285,9 +305,7 @@ mod tests {
         assert_eq!(emblem_key("tabi/l"), Some(("tabi", false)));
         assert_eq!(emblem_key("../x/d"), None);
         assert_eq!(emblem_key("tabi/x"), None);
-        // 기본 멤버는 모두 로고가 있음
-        assert!(all.iter().all(|m| emblem_url(&m.id).is_some_and(|u| u.starts_with("https://cdn.stellarium.kr/f/"))));
-        assert_eq!(EMBLEMS.len(), all.len());
+        assert!(all.iter().all(|m| has_emblem(&m.id)));
         let mut other = m.clone();
         other.id = "someone".into();
         assert_eq!(other.emblem(true), None);
@@ -344,7 +362,7 @@ mod tests {
         assert_eq!(kst_day(1_798_470_000 - 1), (2026, 12, 28));
         assert_eq!(kst_day(0), (1970, 1, 1));
         assert_eq!(kst_day(951_793_200), (2000, 2, 29));
-        assert!(schedule_url((2026, 1, 5)).contains("startDateTimeAfter=2026-01-05T00:00:00&startDateTimeBefore=2026-01-05T23:59:59"));
+        assert!(schedule_url((2026, 1, 5), (2026, 1, 5)).contains("startDateTimeAfter=2026-01-05T00:00:00&startDateTimeBefore=2026-01-05T23:59:59"));
     }
     #[test]
     fn reads_the_schedule_of_a_day() {

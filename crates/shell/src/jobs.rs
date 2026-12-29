@@ -4,7 +4,7 @@ use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::i18n::tr;
-use smooth_core::ics::{self, Event};
+use smooth_core::ics::Event;
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_platform as os;
@@ -55,7 +55,8 @@ pub enum Msg {
     /// 치지직이 응답한 멤버별 방송 상태
     Lives(Vec<(String, smooth_core::stella::Live)>),
     /// StelLight가 알려 준 멤버별 오늘 일정
-    Plans(std::collections::BTreeMap<String, smooth_core::stella::Plan>),
+    /// 멤버별 오늘 일정, 캘린더에 놓을 앞뒤 일정
+    Plans(std::collections::BTreeMap<String, smooth_core::stella::Plan>, Vec<Event>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -331,31 +332,24 @@ pub fn towns(link: &Link, name: &str) {
     let link = link.clone();
     thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
 }
-/// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy.
-pub fn calendars(link: &Link, urls: Vec<String>) {
+/// Windows 캘린더의 일정, 두 달 전부터 1년 뒤까지. 읽지 못하면 비움
+pub fn calendars(link: &Link) {
     let link = link.clone();
     thread("calendars", move || {
-        let today = Date::of(os::util::local_now());
-        let dir = data_dir().join("calendars");
-        let _ = std::fs::create_dir_all(&dir);
-        let mut all = vec![];
-        for u in &urls {
-            let copy = dir.join(format!("{:016x}.ics", hash(u)));
-            let text = match os::web::get(u) {
-                Ok(t) if t.contains("BEGIN:VCALENDAR") => {
-                    let _ = smooth_core::store::write_atomic(&copy, t.as_bytes());
-                    t
-                }
-                _ => std::fs::read_to_string(&copy).unwrap_or_default(),
-            };
-            all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
-        }
+        let from = os::util::now() - 60 * 86400;
+        let mut all: Vec<Event> = os::calendar::appointments(from, 430)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| {
+                let start = to_local(a.start);
+                // 종일 일정은 날짜만 씀
+                let start = if a.all_day { Date::of(start).at(0) } else { start };
+                Event { title: a.title, place: a.place, start, end: start + a.seconds.max(if a.all_day { 86400 } else { 0 }), all_day: a.all_day }
+            })
+            .collect();
         all.sort_by_key(|e| e.start);
         link.send(Msg::Events(all));
     });
-}
-fn hash(s: &str) -> u64 {
-    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 /// 방송 여부 확인, 동시에 한 번만
 pub fn stella(link: &Link, members: Vec<smooth_core::stella::Member>) {
@@ -374,12 +368,32 @@ pub fn stella(link: &Link, members: Vec<smooth_core::stella::Member>) {
 
 /// 오늘 일정 확인, 한국 날짜 기준
 pub fn plans(link: &Link, members: Vec<smooth_core::stella::Member>) {
+    use smooth_core::stella::{booked, kst_day, plans, schedule_url};
     let link = link.clone();
     thread("plans", move || {
-        let url = smooth_core::stella::schedule_url(smooth_core::stella::kst_day(os::util::now()));
-        if let Some(rows) = os::web::get(&url).ok().and_then(|t| smooth_core::stella::schedule(&t)) {
-            link.send(Msg::Plans(smooth_core::stella::plans(&members, &rows)));
-        }
+        // 한 번 물어 오늘 일정(버블)과 앞뒤 일정(캘린더)을 함께 받음
+        let now = os::util::now();
+        let today = kst_day(now);
+        let url = schedule_url(kst_day(now - 7 * 86400), kst_day(now + 30 * 86400));
+        let Some(rows) = os::web::get(&url).ok().and_then(|t| booked(&t)) else { return };
+        let of_today: Vec<_> = rows.iter().filter(|b| b.day == today).map(|b| (b.name.clone(), b.plan.clone())).collect();
+        let events = rows
+            .iter()
+            .filter_map(|b| {
+                let m = members.iter().find(|m| m.name == b.name)?;
+                let day = Date::new(b.day.0 as i32, b.day.1 as u8, b.day.2 as u8);
+                let title = format!("{}: {}", crate::views::bar::name(m), b.plan.title);
+                Some(match b.plan.at {
+                    // 한국 시각을 이 PC의 시각으로
+                    Some(at) => {
+                        let start = to_local(day.at(at as i64) - 9 * 3600);
+                        Event { title, place: b.plan.note.clone(), start, end: start + 3600, all_day: false }
+                    }
+                    None => Event { title, place: b.plan.note.clone(), start: day.at(0), end: day.at(0) + 86400, all_day: true },
+                })
+            })
+            .collect();
+        link.send(Msg::Plans(plans(&members, &of_today), events));
     });
 }
 

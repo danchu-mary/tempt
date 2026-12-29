@@ -311,7 +311,11 @@ pub struct Games {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Feeds {
+    /// 예전의 .ics 주소. 더는 쓰지 않음
+    #[serde(skip_serializing)]
     pub calendars: Vec<String>,
+    /// Windows 캘린더의 일정도 보임
+    pub system_calendar: bool,
     pub clipboard: bool,
 }
 
@@ -418,7 +422,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { calendars: vec![], clipboard: true }
+        Self { calendars: vec![], system_calendar: true, clipboard: true }
     }
 }
 

@@ -14,7 +14,7 @@ pub const H: f32 = 620.0;
 const NAV: f32 = 216.0;
 const NAV_ROW: f32 = 34.0;
 const ROW_PAD: f32 = 16.0;
-const ROW_RADIUS: f32 = 14.0;
+const ROW_RADIUS: f32 = 10.0;
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
@@ -60,7 +60,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
             ui.text(label, rect(r.x + 10.0, r.y + 2.0, r.w - 20.0, 18.0), 11.5, 600, c.faint);
         }
         let card = nav.cut_top(pages.len() as f32 * NAV_ROW + 8.0);
-        ui.p.fill(card, 14.0, c.card);
+        ui.p.fill(card, 10.0, c.card);
         let mut rows = card.inset(4.0, 4.0);
         for x in pages.iter().copied() {
             let r = rows.cut_top(NAV_ROW).inset(0.0, 1.0);
@@ -68,7 +68,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
             let (gl, name) = page(x);
             // 지금 탭은 테두리 대신 배경으로 알림
             if on {
-                ui.p.fill(r, 11.0, c.accent.alpha(0.2));
+                ui.p.fill(r, 7.0, c.accent.alpha(0.2));
             }
             ui.spot(r, name, 11.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
             let mut q = r.inset(10.0, 0.0);
@@ -166,7 +166,7 @@ impl List<'_, '_, '_> {
         let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
         // 글자는 왼쪽, 화살표는 오른쪽에 따로 둠
         let c = self.ui.c;
-        self.ui.p.fill(r, 14.0, c.track);
+        self.ui.p.fill(r, 9.0, c.track);
         self.ui.text(label, rect(r.x + 14.0, r.y, r.w - 46.0, r.h), 13.0, 600, c.text);
         self.ui.p.icon(g::DOWN, rect(r.right() - 32.0, r.y, 20.0, r.h), 12.0, c.dim);
         self.ui.spot(r, label, 14.0, Act::Open(What::Menu(menu))).detail = title.into();
@@ -422,19 +422,9 @@ fn rows(l: &mut List, p: Page) {
             }
             l.pick(tr("Units"), "", picks!(cfg.weather.units, weather.units; "°C" => Units::Celsius, "°F" => Units::Fahrenheit));
             l.section(tr("Calendars"));
-            for (i, u) in cfg.feeds.calendars.iter().enumerate() {
-                l.button(
-                    &short_url(u),
-                    tr("Refreshes every half hour"),
-                    tr("Remove"),
-                    Act::Set(Rc::new(move |c| {
-                        if i < c.feeds.calendars.len() {
-                            c.feeds.calendars.remove(i);
-                        }
-                    })),
-                );
-            }
-            l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
+            l.note(tr("The calendar shows the StelLive schedule first, then what is in your Windows calendar."));
+            l.toggle(tr("StelLive schedule"), tr("From StelLight, a week back and a month ahead"), cfg.stella.schedule, |c| c.stella.schedule ^= true);
+            l.toggle(tr("Windows calendar"), tr("Events of the accounts added to Windows. Only read, never changed"), cfg.feeds.system_calendar, |c| c.feeds.system_calendar ^= true);
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
@@ -443,7 +433,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("CHZZK is asked who is on air and for the pictures of the channels, and StelLight for today's schedule, unless you switch them off."));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. Weather comes from Open-Meteo only if you choose a town. Your Windows calendar is read on this PC and sent nowhere. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
@@ -499,9 +489,4 @@ fn accent(l: &mut List) {
         };
         l.ui.spot(r, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
     }
-}
-
-fn short_url(u: &str) -> String {
-    let host = u.split("//").nth(1).unwrap_or(u).split('/').next().unwrap_or(u);
-    format!("{host}/…")
 }

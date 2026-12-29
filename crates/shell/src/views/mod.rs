@@ -194,6 +194,8 @@ pub fn radius(w: &What, h: f32) -> f32 {
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
         What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
+        // 설정과 처음 실행 창은 덜 둥글게
+        What::Settings(_) | What::Welcome(_) => 16.0,
         _ => 28.0,
     }
 }
