@@ -99,14 +99,11 @@ pub enum Island {
     Cpu,
     Disk,
     Network,
-    Ai,
     Github,
     ScreenTime,
     Wallpaper,
     Tray,
     ShowDesktop,
-    /// 최애 멤버 로고 섬
-    Stella,
 }
 
 impl Island {
@@ -118,13 +115,11 @@ impl Island {
         Island::Cpu,
         Island::Disk,
         Island::Network,
-        Island::Ai,
         Island::Github,
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
-        Island::Stella,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -152,22 +147,27 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Stella {
-    /// 최애 멤버 id, 비면 없음
-    pub oshi: String,
+    /// 알약에 먼저 보일 멤버 id, 비면 시청자 순
+    #[serde(alias = "oshi")]
+    pub first: String,
+    /// 시작 버튼에 쓸 로고의 멤버 id, 비면 기본 표식
+    pub logo: String,
     /// 방송 여부 확인
     pub live: bool,
     /// 방송 시작 알림
     pub notify: bool,
     /// 음악보다 방송 우선
     pub over_music: bool,
-    /// 최애 로고에서 강조색 추출
+    /// 로고에서 강조색 추출
     pub accent: bool,
+    /// 오늘 일정 표시
+    pub schedule: bool,
     /// 비면 기본 멤버 목록
     pub members: Vec<crate::stella::Member>,
 }
 impl Default for Stella {
     fn default() -> Self {
-        Self { oshi: String::new(), live: true, notify: true, over_music: true, accent: true, members: vec![] }
+        Self { first: String::new(), logo: String::new(), live: true, notify: true, over_music: true, accent: true, schedule: true, members: vec![] }
     }
 }
 impl Stella {
@@ -178,8 +178,12 @@ impl Stella {
             self.members.clone()
         }
     }
-    pub fn favourite(&self) -> Option<crate::stella::Member> {
-        self.members().into_iter().find(|m| m.id == self.oshi)
+    pub fn member(&self, id: &str) -> Option<crate::stella::Member> {
+        self.members().into_iter().find(|m| m.id == id)
+    }
+    /// 시작 버튼 로고의 멤버
+    pub fn logo(&self) -> Option<crate::stella::Member> {
+        self.member(&self.logo)
     }
 }
 
@@ -379,7 +383,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Stella, Apps, Pill, Status],
+            order: vec![Apps, Pill, Status],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -431,7 +435,7 @@ impl Default for Feeds {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { t3: true, claude: true, codex: true, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
+        Self { t3: false, claude: false, codex: false, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
     }
 }
 impl Ai {
@@ -503,9 +507,16 @@ impl Config {
         // 잘못된 멤버와 중복 id 제거
         let mut ids = std::collections::HashSet::new();
         self.stella.members.retain(|m| m.valid() && ids.insert(m.id.clone()));
-        if self.stella.favourite().is_none() {
-            self.stella.oshi.clear();
+        if self.stella.member(&self.stella.first).is_none() {
+            self.stella.first.clear();
         }
+        if self.stella.logo().is_none() {
+            self.stella.logo.clear();
+        }
+        // AI 한도와 에이전트 기능은 쓰지 않음
+        (self.ai.t3, self.ai.claude, self.ai.codex) = (false, false, false);
+        self.ai.sources.clear();
+        self.alerts.agents = Agents::Off;
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
@@ -568,7 +579,7 @@ mod tests {
     }
     #[test]
     fn languages_round_trip() {
-        for lang in ["auto", "en", "pl", "ru"] {
+        for lang in ["auto", "en", "ja", "ko"] {
             let c = Config::parse(&format!("[general]\nlanguage = \"{lang}\"\n"));
             assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
             assert_eq!(c.general.language, lang);
@@ -600,14 +611,22 @@ mod tests {
     }
     #[test]
     fn stellive_keeps_only_members_that_are_sound() {
-        let c = Config::parse("[stella]\noshi = \"tabi\"\n");
-        assert_eq!(c.stella.favourite().map(|m| m.name), Some("아라하시 타비".into()));
-        assert_eq!(Config::parse("[stella]\noshi = \"nobody\"\n").stella.oshi, "");
-        let own = "[stella]\noshi = \"a\"\n[[stella.members]]\nid = \"a\"\nname = \"A\"\nchannel = \"0123456789abcdef0123456789abcdef\"\n[[stella.members]]\nid = \"../b\"\nname = \"B\"\nchannel = \"0123456789abcdef0123456789abcdef\"\n[[stella.members]]\nid = \"a\"\nname = \"Twice\"\nchannel = \"0123456789abcdef0123456789abcdef\"\n";
+        // 예전 이름 `oshi`도 읽음
+        let c = Config::parse("[stella]\noshi = \"tabi\"\nlogo = \"rin\"\n");
+        assert_eq!((c.stella.first.as_str(), c.stella.logo().map(|m| m.name)), ("tabi", Some("아오쿠모 린".into())));
+        let c = Config::parse("[stella]\nfirst = \"nobody\"\nlogo = \"nobody\"\n");
+        assert_eq!((c.stella.first.as_str(), c.stella.logo.as_str()), ("", ""));
+        let own = "[stella]\nfirst = \"a\"\n[[stella.members]]\nid = \"a\"\nname = \"A\"\nchannel = \"0123456789abcdef0123456789abcdef\"\n[[stella.members]]\nid = \"../b\"\nname = \"B\"\nchannel = \"0123456789abcdef0123456789abcdef\"\n[[stella.members]]\nid = \"a\"\nname = \"Twice\"\nchannel = \"0123456789abcdef0123456789abcdef\"\n";
         let c = Config::parse(own);
-        assert_eq!((c.stella.members.len(), c.stella.oshi.as_str(), c.stella.members()[0].name.as_str()), (1, "a", "A"));
+        assert_eq!((c.stella.members.len(), c.stella.first.as_str(), c.stella.members()[0].name.as_str()), (1, "a", "A"));
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
-        assert_eq!(Config::default().bar.order, [Island::Stella, Island::Apps, Island::Pill, Island::Status]);
+        assert_eq!(Config::default().bar.order, [Island::Apps, Island::Pill, Island::Status]);
+    }
+    #[test]
+    fn what_is_not_used_stays_off() {
+        let c = Config::parse("[bar]\norder = [\"ai\", \"apps\", \"pill\", \"status\"]\n[ai]\nclaude = true\nsources = [\"x.json\"]\n[alerts]\nagents = \"all\"\n");
+        assert!(c.bar.order == [Island::Apps, Island::Pill, Island::Status] && !c.ai.claude && c.ai.sources.is_empty());
+        assert_eq!(c.alerts.agents, Agents::Off);
     }
     #[test]
     fn values_are_clamped() {

@@ -113,6 +113,19 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
+        Menu::First | Menu::Logo => {
+            // 멤버 하나 고르기, 맨 위는 고르지 않음
+            let logo = *m == Menu::Logo;
+            let now = if logo { st.cfg.stella.logo.clone() } else { st.cfg.stella.first.clone() };
+            let line = |id: &str, label: &str| {
+                let chosen = id.to_string();
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| if logo { c.stella.logo = chosen.clone() } else { c.stella.first = chosen.clone() }));
+                i(if now == id { g::CHECK } else { NONE }, label, act)
+            };
+            let mut v = vec![line("", if logo { tr("Default") } else { tr("Most viewers") })];
+            v.extend(st.cfg.stella.members().iter().map(|m| line(&m.id, &super::bar::name(m))));
+            v
+        }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),

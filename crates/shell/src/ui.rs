@@ -77,13 +77,11 @@ pub mod g {
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';
     pub const STASH: char = '\u{F0E3}';
-    pub const BOLT: char = '\u{E945}';
     pub const SCREEN: char = '\u{E7F4}';
     pub const PLACE: char = '\u{E707}';
     pub const CAST: char = '\u{EC15}';
     pub const PICKER: char = '\u{EF3C}';
     pub const STAR: char = '\u{E734}';
-    pub const STAR_FULL: char = '\u{E735}';
     pub const PEOPLE: char = '\u{E716}';
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';
@@ -139,6 +137,8 @@ pub struct Sprite {
 #[derive(Clone)]
 pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
+    /// 둥글게 자른 멤버 로고
+    Face(Rc<Bitmap>),
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
@@ -149,6 +149,7 @@ impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
+            (Drawn::Face(a), Drawn::Face(b)) => Rc::ptr_eq(a, b),
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
@@ -406,6 +407,7 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
+        Drawn::Face(b) => p.image(b, r, r.h / 2.0, 1.0),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         // Four drops around a point.

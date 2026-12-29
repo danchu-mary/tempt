@@ -303,7 +303,8 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `core/stella.rs`는 스텔라이브 멤버를 알고, 치지직의 응답을 해석하고, 누구를 먼저 보여 줄지 정합니다. 테스트가 있습니다.
 - `shell/stella.rs`는 멤버의 로고를 찾습니다. 사용자가 `logos`에 넣은 파일이 먼저이고, 없으면 일주일 동안 보관하는 채널 그림을 씁니다.
-- `Stella` 섬은 최애의 로고가 들어가는 둥근 섬입니다. 알약에는 `Pill::Live` 상태가 하나 늘었고, 둘 중 어느 것을 눌러도
-  멤버 목록(`What::Widget(Island::Stella)`)이 열립니다.
+- 시작 버튼은 `[stella] logo`로 고른 멤버의 로고를 그립니다(`Drawn::Face`). 알약에는 `Pill::Live` 상태가 하나 늘었고,
+  알약을 누르면 알약이 펼쳐져 멤버 목록(`What::Lives`)이 됩니다. 시작 메뉴는 앱 섬에서 펼쳐집니다(`overlay::panel_owner`).
+- 오늘 일정은 StelLight의 공개 주소에서 30분에 한 번 받습니다(`jobs::plans`). 날짜는 한국 시간으로 정합니다.
 - 방송 표시를 켜 둔 동안에만 스레드 하나가 1분에 한 번 멤버별로 치지직에 묻습니다(`jobs::stella`). 치지직에는 방송 시작을
   알려 주는 수단이 없어서 주기적으로 확인합니다. 규칙 2에서 벗어나는 부분은 이것뿐입니다.

@@ -16,13 +16,17 @@ StellaDesk를 위해 2026-12-28부터 다음을 변경했습니다.
 
 - 스텔라이브 멤버와 치지직 채널, 치지직 응답 해석을 추가했습니다(`crates/core/src/stella.rs`). 멤버 로고를 불러오는 코드도
   추가했습니다(`crates/shell/src/stella.rs`). 두 파일은 새로 만든 것입니다.
-- `Stella` 섬, 알약의 `Live` 상태, 멤버 목록, 방송 시작 알림, `[stella]` 설정, 최애 로고에서 뽑는 강조 색상을 추가했습니다.
-  `config.rs`, `state.rs`, `app.rs`, `jobs.rs`, `icons.rs`, `ui.rs`, `acts.rs`와 뷰 `bar.rs`, `widgets.rs`, `settings.rs`, `mod.rs`를 고쳤습니다.
-- 막대의 기본 구성을 로고, 앱, 알약, 시계와 상태의 네 섬으로 바꿨습니다.
+- 알약의 `Live` 상태, 알약에서 펼쳐지는 멤버 목록, 방송 시작 알림, `[stella]` 설정, 시작 버튼의 멤버 로고와 거기서 뽑는 강조 색상을 추가했습니다.
+  `config.rs`, `state.rs`, `app.rs`, `jobs.rs`, `icons.rs`, `ui.rs`, `acts.rs`, `overlay.rs`와 뷰 `bar.rs`, `widgets.rs`, `settings.rs`, `menu.rs`, `mod.rs`를 고쳤습니다.
+- StelLight가 공개한 일정에서 멤버별 오늘 일정을 읽어 알약과 멤버 목록에 표시합니다.
+- 막대의 기본 구성을 앱, 알약, 시계와 상태의 세 섬으로 바꿨습니다. 시작 메뉴는 앱 섬에서 펼쳐집니다.
+- 설정에 스텔라이브 페이지를 추가하고 사이드바를 묶음으로 나눴습니다. 막대의 앱을 눌러도 설정 창이 닫히지 않게 했습니다.
+- AI 사용량 한도 섬과 그 설정, 한도를 읽는 코드, Claude Code 상태 줄 연결, T3 Code 에이전트 알림 설정을 뺐습니다.
+  에이전트 상태를 알약에 보여 주는 코드와 `core/usage.rs`는 남아 있지만 쓰이지 않습니다.
 - 프로그램 이름을 Smooth에서 StellaDesk로 바꿨습니다. 표시되는 이름, `stelladesk.exe`, 폴더, 레지스트리 항목, 창 클래스,
   환경 변수가 해당하며, 두 프로그램을 함께 설치할 수 있습니다. 크레이트 이름은 그대로입니다.
 - 새 버전을 `fursonek/smooth`가 아니라 `tabiluv/stella_desk`에서 찾습니다.
-- 번역 15개에 문구를 13개씩 추가했습니다.
+- 번역을 한국어, 일본어, 영어만 남기고 나머지 13개를 뺐습니다. 고르지 않으면 한국어가 기본입니다. 멤버에 영어·일본어 이름을 추가했습니다.
 - 홍보 영상 소스, README의 그림, Smooth의 Discord 서버에 배포를 알리던 스크립트를 뺐습니다. README를 새로 썼습니다.
   Smooth의 변경 이력은 [docs/SMOOTH_CHANGELOG.md](docs/SMOOTH_CHANGELOG.md)로 옮겼습니다.
 

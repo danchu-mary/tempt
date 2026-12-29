@@ -7,16 +7,14 @@ use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
-use smooth_core::usage::{self, Plan};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
@@ -57,7 +55,8 @@ pub enum Msg {
     Github(Vec<(Date, u8, u32)>),
     /// 치지직이 응답한 멤버별 방송 상태
     Lives(Vec<(String, smooth_core::stella::Live)>),
-    Limits(Vec<Plan>, Found),
+    /// StelLight가 알려 준 멤버별 오늘 일정
+    Plans(std::collections::BTreeMap<String, smooth_core::stella::Plan>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -387,33 +386,17 @@ pub fn stella(link: &Link, members: Vec<smooth_core::stella::Member>) {
     });
 }
 
-/// Where the status line command leaves what Claude Code told it.
-pub fn claude_file() -> PathBuf {
-    data_dir().join("claude.json")
-}
-fn age(p: &std::path::Path) -> Option<i64> {
-    Some(p.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64)
-}
-/// What the search for limits came upon.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Found {
-    /// A change to local sign-in state can mean a different account.
-    pub codex_since: Option<i64>,
-    /// Accounts T3 Code knows; `None` when it is not on this PC.
-    pub t3: Option<usize>,
-    /// The Claude app writes its limits down here.
-    pub claude: bool,
-    /// Accounts in each source of one's own.
-    pub own: Vec<usize>,
+/// 오늘 일정 확인, 한국 날짜 기준
+pub fn plans(link: &Link, members: Vec<smooth_core::stella::Member>) {
+    let link = link.clone();
+    thread("plans", move || {
+        let url = smooth_core::stella::schedule_url(smooth_core::stella::kst_day(os::util::now()));
+        if let Some(rows) = os::web::get(&url).ok().and_then(|t| smooth_core::stella::schedule(&t)) {
+            link.send(Msg::Plans(smooth_core::stella::plans(&members, &rows)));
+        }
+    });
 }
 
-/// Where T3 Code keeps the state of its providers, one file for each.
-fn t3_files() -> Option<Vec<PathBuf>> {
-    let dir = std::fs::read_dir(os::agents::root()?.join("caches")).ok()?;
-    let mut v: Vec<_> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
-    v.sort();
-    Some(v)
-}
 pub fn agents(link: &Link) {
     let link = link.clone();
     thread("agents", move || {
@@ -421,112 +404,6 @@ pub fn agents(link: &Link) {
         link.send(Msg::Agents(rows.map(|r| smooth_core::agents::agents(&r))));
     });
 }
-/// Reads the limits the tools left on this computer, and whatever else the settings name.
-pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
-    let (link, cfg) = (link.clone(), cfg.clone());
-    thread("limits", move || {
-        let f = claude_file();
-        let app = claude_app_file();
-        let claude = app.is_some();
-        let mut all = vec![];
-        if cfg.claude {
-            all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
-            all.extend(app.and_then(claude_app));
-        }
-        let home = cfg.codex.then(codex_home).flatten();
-        let codex_since = home.as_ref().and_then(|p| age(&p.join("auth.json")));
-        if let Some(home) = &home {
-            all.extend(codex(home.join("sessions"), codex_since));
-        }
-        let files = t3_files();
-        let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&std::fs::read_to_string(f).ok()?)).collect();
-        // It reads all accounts together, so one that stayed behind was removed there.
-        let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
-        t3.retain(|p| p.seen > newest - 86400);
-        let mut found = Found { codex_since, t3: files.map(|_| t3.len()), claude, own: vec![] };
-        if cfg.t3 {
-            all.extend(t3);
-        }
-        for s in &cfg.sources {
-            let own = match s.starts_with("https://") {
-                true => usage::own(&fetched(s), s, os::util::now()),
-                false => std::fs::read_to_string(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
-            };
-            found.own.push(own.len());
-            all.extend(own);
-        }
-        all = usage::merge(all);
-        // Claude and Codex first, accounts of one service together.
-        let maker: Vec<String> = all.iter().map(|p| p.maker.clone()).collect();
-        all.sort_by_key(|p| match p.id.as_str() {
-            "claude" => 0,
-            "codex" => 1,
-            _ => 2 + maker.iter().position(|m| *m == p.maker).unwrap_or(0),
-        });
-        // A slow custom source may have kept this worker alive across an account switch.
-        if home.as_ref().and_then(|p| age(&p.join("auth.json"))) == codex_since {
-            link.send(Msg::Limits(all, found));
-        }
-    });
-}
-/// A page, asked for at most every five minutes.
-fn fetched(url: &str) -> String {
-    static KEPT: Mutex<Vec<(String, Instant, String)>> = Mutex::new(vec![]);
-    let mut kept = KEPT.lock().unwrap();
-    if let Some(k) = kept.iter().find(|k| k.0 == url && k.1.elapsed().as_secs() < 290) {
-        return k.2.clone();
-    }
-    let text = os::web::get(url).unwrap_or_default();
-    kept.retain(|k| k.0 != url);
-    kept.push((url.into(), Instant::now(), text.clone()));
-    text
-}
-type Dated = (std::time::SystemTime, PathBuf);
-/// In the folder of the Claude app: there is one for each edition of it.
-fn claude_app_file() -> Option<Dated> {
-    const NAME: &str = "plan-usage-history.json";
-    let dir = |v: &str| std::env::var_os(v).map(PathBuf::from);
-    let editions = std::fs::read_dir(dir("LOCALAPPDATA")?.join("Claude-Data")).into_iter().flatten().flatten().map(|e| e.path());
-    let files = editions.chain(dir("APPDATA").map(|d| d.join("Claude"))).map(|d| d.join(NAME));
-    files.filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f))).max_by_key(|f| f.0)
-}
-fn claude_app(f: Dated) -> Option<Plan> {
-    // It is written a few times an hour and looked at more often.
-    static KEPT: Mutex<Option<(Dated, String)>> = Mutex::new(None);
-    let mut kept = KEPT.lock().unwrap();
-    if kept.as_ref().is_none_or(|k| k.0 != f) {
-        let text = std::fs::read_to_string(&f.1).ok()?;
-        *kept = Some((f, text));
-    }
-    usage::claude_app(&kept.as_ref()?.1, os::util::now())
-}
-fn codex_home() -> Option<PathBuf> {
-    std::env::var_os("CODEX_HOME").filter(|p| !p.is_empty()).map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".codex")))
-}
-fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
-    use std::io::{Read, Seek, SeekFrom};
-    // Year, month, day: the newest folders are the last ones by name.
-    let newest = |p: &PathBuf| {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect();
-        v.sort();
-        v.reverse();
-        v
-    };
-    let days = newest(&root).into_iter().take(2).flat_map(|y| newest(&y).into_iter().take(2)).flat_map(|m| newest(&m).into_iter().take(4));
-    let mut files: Vec<_> = days.take(6).flat_map(|d| newest(&d)).filter_map(|f| Some((age(&f)?, f))).collect();
-    files.sort_by_key(|f| std::cmp::Reverse(f.0));
-    files.truncate(5);
-    usage::newest_codex(&files, since, |f| {
-        // The limits are repeated all the time, so the end of the file is enough.
-        let mut f = std::fs::File::open(f).ok()?;
-        let len = f.metadata().ok()?.len();
-        f.seek(SeekFrom::Start(len.saturating_sub(512 << 10))).ok()?;
-        let mut b = vec![];
-        f.read_to_end(&mut b).ok()?;
-        Some(b)
-    })
-}
-
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
 pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
     let link = link.clone();

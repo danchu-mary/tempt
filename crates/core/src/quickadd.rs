@@ -331,7 +331,7 @@ mod tests {
         codes.iter().map(|c| crate::i18n::find(c).unwrap().words()).collect()
     }
     fn some() -> Vec<&'static Words> {
-        say(&["en", "pl", "ru"])
+        say(&["en", "ja", "ko"])
     }
     #[test]
     fn understands() {
@@ -340,16 +340,7 @@ mod tests {
         assert_eq!(p("Dentist 3pm"), Some(("Dentist".into(), t, Some(900))));
         assert_eq!(p("Dentist at 3 pm tomorrow"), Some(("Dentist".into(), t.add(1), Some(900))));
         assert_eq!(p("Dentist at 3 pm, room 5"), Some(("Dentist room 5".into(), t, Some(900))), "as with \"3pm,\"");
-        assert_eq!(p("Dentysta jutro o 15:30"), Some(("Dentysta".into(), t.add(1), Some(930))));
         assert_eq!(p("Call Sam on Friday"), Some(("Call Sam".into(), t.add(1), None)));
-        assert_eq!(p("Obiad w czwartek 12.00"), Some(("Obiad".into(), t.add(7), Some(720))));
-        assert_eq!(p("Стоматолог завтра в 15:30"), Some(("Стоматолог".into(), t.add(1), Some(930))));
-        assert_eq!(p("Обед сегодня в 13:00"), Some(("Обед".into(), t, Some(780))));
-        assert_eq!(p("Звонок послезавтра"), Some(("Звонок".into(), t.add(2), None)));
-        assert_eq!(p("Обед в четверг 12:00"), Some(("Обед".into(), t.add(7), Some(720))));
-        for (name, ahead) in [("понедельник", 4), ("вторник", 5), ("среду", 6), ("пятницу", 1), ("субботу", 2), ("воскресенье", 3)] {
-            assert_eq!(p(&format!("Звонок в {name}")), Some(("Звонок".into(), t.add(ahead), None)));
-        }
         assert_eq!(p("Buy 2 tickets"), Some(("Buy 2 tickets".into(), t, None)));
         assert_eq!(p("15:00"), None);
         assert_eq!(p("  "), None);
@@ -362,7 +353,6 @@ mod tests {
         assert_eq!(p("Pay 12.50 on Friday"), ("Pay 12.50".into(), t.add(1), None));
         assert_eq!(p("Pay 12.50 at 15:00"), ("Pay 12.50".into(), t, Some(900)));
         assert_eq!(p("Spend it on 12.50"), ("Spend it on 12.50".into(), t, None));
-        assert_eq!(p("Obiad o 12.30"), ("Obiad".into(), t, Some(750)));
         assert_eq!(p("Lunch at 12.30"), ("Lunch".into(), t, Some(750)));
         assert_eq!(p("Lunch tomorrow at 12.30"), ("Lunch".into(), t.add(1), Some(750)));
         assert_eq!(p("Lunch tomorrow 12.30"), ("Lunch".into(), t.add(1), Some(750)));
@@ -376,11 +366,9 @@ mod tests {
         let p = |s: &str| read(&some(), s, t, t).map(|e| (e.title, e.day, e.minutes));
         // After a joiner.
         assert_eq!(p("Call Sam on fri"), Some(("Call Sam".into(), t.add(1), None)));
-        assert_eq!(p("Kino w pt"), Some(("Kino".into(), t.add(1), None)));
         // Not the first word, and nothing but a time after it.
         assert_eq!(p("Dentist sat 3pm"), Some(("Dentist".into(), t.add(2), Some(900))));
         assert_eq!(p("Dentist sat 3 pm"), Some(("Dentist".into(), t.add(2), Some(900))));
-        assert_eq!(p("Dentysta sob 15:30"), Some(("Dentysta".into(), t.add(2), Some(930))));
         assert_eq!(p("Dentist sat"), Some(("Dentist".into(), t.add(2), None)));
         // Ordinary words.
         assert_eq!(p("Watch the sun rise"), Some(("Watch the sun rise".into(), t, None)));
@@ -395,49 +383,9 @@ mod tests {
     fn other_languages() {
         let t = Date::new(2026, 12, 24); // Thursday
         let all = [
-            ("de", "Zahnarzt morgen um 15 Uhr", "Zahnarzt", 1, Some(900)),
-            ("de", "Zahnarzt übermorgen 15 Uhr 30", "Zahnarzt", 2, Some(930)),
-            ("de", "Essen am Samstag 12.30 Uhr", "Essen", 2, Some(750)),
-            ("de", "Kino Sa 20 Uhr", "Kino", 2, Some(1200)),
-            ("de", "Was tun", "Was tun", 0, None),
-            ("fr", "Dentiste demain à 15h30", "Dentiste", 1, Some(930)),
-            ("fr", "déjeuner 13h", "déjeuner", 0, Some(780)),
-            ("fr", "Appeler Luc après-demain", "Appeler Luc", 2, None),
-            ("fr", "Dîner samedi 20 h", "Dîner", 2, Some(1200)),
-            ("es", "Dentista mañana a las 15:30", "Dentista", 1, Some(930)),
-            ("es", "Dentista pasado mañana a las 9", "Dentista a las 9", 2, None),
-            ("es", "Comer el sábado 14:00", "Comer", 2, Some(840)),
-            ("es", "Cena a las 9 de la noche", "Cena", 0, Some(1260)),
-            ("it", "Dentista domani alle ore 15:30", "Dentista", 1, Some(930)),
-            ("it", "Cena sabato alle 20:00", "Cena", 2, Some(1200)),
-            ("pt", "Dentista amanhã às 15h30", "Dentista", 1, Some(930)),
-            ("pt", "Ligar depois de amanhã às 9h", "Ligar", 2, Some(540)),
-            ("pt", "Jantar no sábado 20:00", "Jantar", 2, Some(1200)),
-            ("pt", "A segunda parte", "A segunda parte", 0, None),
-            ("pt", "Depois de amanhã, 9h dentista", "dentista", 2, Some(540)),
-            ("pt", "Ligar depois de comer", "Ligar depois de comer", 0, None),
-            ("pt", "Dentista 9h amanhã", "Dentista", 1, Some(540)),
-            ("cs", "Zubař zítra v 15:30", "Zubař", 1, Some(930)),
-            ("cs", "Oběd v sobotu 12:00", "Oběd", 2, Some(720)),
-            ("hu", "Fogorvos holnap 15 óra", "Fogorvos", 1, Some(900)),
-            ("hu", "Ebéd szombaton 12:30", "Ebéd", 2, Some(750)),
-            ("hu", "Holnapután hívd Annát", "hívd Annát", 2, None),
-            ("tr", "Dişçi yarın 15:30'da", "Dişçi", 1, Some(930)),
-            ("tr", "Yemek cumartesi saat 13:00", "Yemek", 2, Some(780)),
-            ("tr", "Yemek akşam 8", "Yemek", 0, Some(1200)),
-            ("tr", "Annemi ara öbür gün", "Annemi ara", 2, None),
-            ("vi", "Nha sĩ ngày mai lúc 15h30", "Nha sĩ", 1, Some(930)),
-            ("vi", "Ăn trưa thứ bảy 12 giờ", "Ăn trưa", 2, Some(720)),
-            ("vi", "Họp 3 giờ chiều", "Họp", 0, Some(900)),
             ("ko", "내일 오후 3시 치과", "치과", 1, Some(900)),
             ("ko", "토요일 12시 30분 점심", "점심", 2, Some(750)),
             ("ko", "내일 15:30에 치과", "치과", 1, Some(930)),
-            ("zh-cn", "明天下午3点看牙医", "看牙医", 1, Some(900)),
-            ("zh-cn", "周六12点半午餐", "午餐", 2, Some(750)),
-            ("zh-cn", "后天 15：30 开会", "开会", 2, Some(930)),
-            ("zh-cn", "买2张票", "买2张票", 0, None),
-            ("zh-tw", "明天下午3點30分看牙醫", "看牙醫", 1, Some(930)),
-            ("zh-tw", "看牙醫 星期六 15:30", "看牙醫", 2, Some(930)),
             ("ja", "明日の15時に歯医者", "歯医者", 1, Some(900)),
             ("ja", "明後日 15時30分 会議", "会議", 2, Some(930)),
             ("ja", "土曜日に買い物", "買い物", 2, None),
@@ -458,7 +406,6 @@ mod tests {
         let p = |s: &str| read(&some(), s, t, page).map(|e| (e.title, e.day));
         assert_eq!(p("Lunch 13:00"), Some(("Lunch".into(), page)), "no day is named");
         assert_eq!(p("Lunch today 13:00"), Some(("Lunch".into(), t)));
-        assert_eq!(p("Obiad dzisiaj"), Some(("Obiad".into(), t)));
         assert_eq!(p("Lunch tomorrow"), Some(("Lunch".into(), t.add(1))));
         // Only the first day counts, also when it is today.
         assert_eq!(p("Today read the Monday report"), Some(("read the Monday report".into(), t)));
@@ -469,11 +416,6 @@ mod tests {
             ("25", 1500),
             ("10m", 600),
             ("1h 30m", 5400),
-            ("1ч 30м", 5400),
-            ("2 часа 5 минут", 7500),
-            ("1,5 ч", 5400),
-            ("90 сек", 90),
-            ("1 минута 30 секунд", 90),
             ("1h30", 0),
             ("90s", 90),
             ("1:30", 90),
@@ -490,8 +432,6 @@ mod tests {
             ("1 minute", 60),
             ("30 seconds", 30),
             ("2 hrs 1 second", 7201),
-            ("1 godzinę 2 minuty", 3720),
-            ("45 sekund", 45),
             ("5/10m", 0),
             ("1 30m", 0),
             ("1h, 30m", 5400),
@@ -500,18 +440,7 @@ mod tests {
         ] {
             assert_eq!(length(&some(), s).unwrap_or(0), v, "{s}");
         }
-        for (s, v) in [
-            ("Timer 10 Minuten", 600),
-            ("minuteur 1h 30min", 5400),
-            ("计时10分钟", 600),
-            ("10分タイマー", 600),
-            ("タイマー １時間３０分", 5400),
-            ("타이머 25", 1500),
-            ("zamanlayıcı 90 sn", 90),
-            ("hẹn giờ 5 phút", 300),
-            ("timer", 0),
-            ("timers 10", 0),
-        ] {
+        for (s, v) in [("10分タイマー", 600), ("タイマー １時間３０分", 5400), ("타이머 25", 1500), ("timer", 0), ("timers 10", 0)] {
             assert_eq!(timer(s).unwrap_or(0), v, "{s}");
         }
     }

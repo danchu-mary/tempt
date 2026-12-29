@@ -11,7 +11,6 @@ use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
-use smooth_core::usage::Plan;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::RefCell;
@@ -45,6 +44,8 @@ pub enum What {
     Tip(String),
     Settings(Page),
     Welcome(u8),
+    /// 멤버 목록: 방송과 오늘 일정
+    Lives,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +69,10 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// 알약에 먼저 보일 멤버 고르기
+    First,
+    /// 시작 버튼 로고의 멤버 고르기
+    Logo,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -75,6 +80,8 @@ pub enum Menu {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    /// 스텔라이브: 방송, 일정, 로고
+    Stella,
     General,
     Look,
     Bar,
@@ -82,13 +89,12 @@ pub enum Page {
     Search,
     Alerts,
     Keys,
-    Ai,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 11] = [Page::Stella, Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,8 +115,6 @@ pub enum Field {
     Town,
     Github,
     Calendar,
-    /// A file or address with limits.
-    Limits,
     Name,
     Font,
     Filter,
@@ -139,14 +143,6 @@ pub enum Session {
 
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
-
-/// Which programs of Claude tell its limits. Claude Code has to be connected; the app is read as well then.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Claude {
-    Off,
-    App,
-    Code,
-}
 
 /// What happens when something is clicked.
 #[derive(Clone)]
@@ -225,7 +221,6 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
-    Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
     Update,
@@ -409,13 +404,15 @@ pub struct State {
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
-    pub accounts: Vec<Plan>,
-    pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     /// 멤버별 최근 방송 상태
     pub lives: BTreeMap<String, smooth_core::stella::Live>,
-    /// 최애 로고의 색
-    pub oshi_tint: Option<Color>,
+    /// 멤버별 오늘 일정
+    pub schedule: BTreeMap<String, smooth_core::stella::Plan>,
+    /// 일정을 마지막으로 물은 때
+    pub schedule_at: Option<Instant>,
+    /// 시작 버튼 로고의 색
+    pub logo_tint: Option<Color>,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -440,7 +437,6 @@ pub struct State {
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
-    pub claude_ready: bool,
     pub autostart: bool,
 }
 
@@ -498,11 +494,11 @@ impl State {
             todos: vec![],
             stash: Default::default(),
             screen: Default::default(),
-            accounts: vec![],
-            found: Default::default(),
             github: vec![],
             lives: Default::default(),
-            oshi_tint: None,
+            schedule: Default::default(),
+            schedule_at: None,
+            logo_tint: None,
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],
@@ -522,7 +518,6 @@ impl State {
             switch: vec![],
             monitor: 0,
             main: 0,
-            claude_ready: false,
             autostart: false,
         }
     }
@@ -607,7 +602,7 @@ impl State {
             return vec![];
         }
         let all = self.cfg.stella.members();
-        smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.oshi).into_iter().cloned().collect()
+        smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.first).into_iter().cloned().collect()
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
@@ -728,7 +723,7 @@ mod tests {
         assert_eq!(st.pill(), Pill::Idle);
         st.lives = [("rin".to_string(), on(900)), ("tabi".to_string(), on(100)), ("yuni".to_string(), Live::default())].into();
         assert_eq!(st.pill(), Pill::Live("rin".into()));
-        st.cfg.stella.oshi = "tabi".into();
+        st.cfg.stella.first = "tabi".into();
         assert_eq!(st.pill(), Pill::Live("tabi".into()));
         // 음악 우선 여부는 설정에 따름
         st.track = Some(os::media::Track {

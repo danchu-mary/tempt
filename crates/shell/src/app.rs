@@ -11,14 +11,13 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
-use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
@@ -71,7 +70,8 @@ pub enum Tick {
     Github,
     /// 방송 여부 확인
     Stella,
-    Limits,
+    /// 오늘 일정 확인
+    Plans,
     Agents,
     /// Is there a new version?
     Update,
@@ -170,7 +170,6 @@ pub struct App {
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
-    used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
     // The pointer and the keyboard.
@@ -263,7 +262,6 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -292,7 +290,6 @@ impl App {
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
             walls: HashMap::new(),
-            used_up: HashMap::new(),
             agents_at: None,
             hover: None,
             pointer: None,
@@ -353,7 +350,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella, Tick::Plans, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -687,9 +684,16 @@ impl App {
                     self.dirty |= topic::STELLA;
                 }
             }
-            Tick::Limits => {
-                jobs::limits(&self.link, &self.st.cfg.ai);
-                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
+            Tick::Plans => {
+                // StelLight에 부담을 주지 않게 10분 안에는 다시 묻지 않음
+                let fresh = self.st.schedule_at.is_some_and(|t| t.elapsed() < Duration::from_secs(600));
+                if self.st.cfg.stella.schedule {
+                    if !fresh {
+                        self.st.schedule_at = Some(Instant::now());
+                        jobs::plans(&self.link, self.st.cfg.stella.members());
+                    }
+                    self.later(Tick::Plans, 30 * 60_000);
+                }
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -788,7 +792,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Stella, Tick::Plans] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1039,12 +1043,12 @@ impl App {
                 if st.icons.borrow().len() > 500 {
                     st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
                 }
-                // 최애 로고에서 강조색 추출
-                let tint = p.as_ref().filter(|_| st.cfg.stella.favourite().is_some_and(|m| m.picture() == k)).map(|p| smooth_core::color::accent(&p.rgba()));
+                // 시작 버튼 로고에서 강조색 추출
+                let tint = p.as_ref().filter(|_| st.cfg.stella.logo().is_some_and(|m| m.picture() == k)).map(|p| smooth_core::color::accent(&p.rgba()));
                 st.icons.borrow_mut().insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
                 self.dirty |= topic::ICONS;
-                if let Some(tint) = tint.filter(|t| *t != st.oshi_tint) {
-                    st.oshi_tint = tint;
+                if let Some(tint) = tint.filter(|t| *t != st.logo_tint) {
+                    st.logo_tint = tint;
                     if st.cfg.stella.accent {
                         self.look();
                         self.restyle();
@@ -1146,16 +1150,11 @@ impl App {
                 }
                 self.went_live(news);
             }
-            Msg::Limits(accounts, found) => {
-                if st.found.codex_since != found.codex_since {
-                    // A new account's lower usage is not a reset of the previous plan.
-                    self.used_up.retain(|(id, _, _), _| id != "codex");
+            Msg::Plans(v) => {
+                if v != st.schedule {
+                    st.schedule = v;
+                    self.dirty |= topic::STELLA | topic::PILL;
                 }
-                if st.accounts != accounts || st.found != found {
-                    (st.accounts, st.found) = (accounts, found);
-                    self.dirty |= topic::LIMITS;
-                }
-                self.limits();
             }
             Msg::Release(a) => self.newest(a),
             Msg::Fetched(v) => {
@@ -1222,7 +1221,7 @@ impl App {
             "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
             c => Color::parse(c),
         };
-        let accent = accent.or(self.st.oshi_tint.filter(|_| cfg.stella.accent && !cfg.stella.oshi.is_empty())).unwrap_or(self.st.accent);
+        let accent = accent.or(self.st.logo_tint.filter(|_| cfg.stella.accent && !cfg.stella.logo.is_empty())).unwrap_or(self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -1664,7 +1663,7 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
+            What::Start => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
@@ -1760,8 +1759,10 @@ impl App {
             }
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
-            What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
-            What::Widget(Island::Stella) => self.later(Tick::Stella, 0),
+            What::Lives => {
+                self.later(Tick::Stella, 0);
+                self.later(Tick::Plans, 0);
+            }
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1776,7 +1777,6 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
-                self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}
         }
@@ -1908,10 +1908,10 @@ impl App {
         if ids.is_empty() || !self.st.cfg.stella.notify || !self.st.cfg.alerts.in_pill || self.quiet() {
             return;
         }
-        let oshi = &self.st.cfg.stella.oshi;
-        let Some(m) = self.st.cfg.stella.members().into_iter().filter(|m| ids.contains(&m.id)).min_by_key(|m| m.id != *oshi) else { return };
+        let first = &self.st.cfg.stella.first;
+        let Some(m) = self.st.cfg.stella.members().into_iter().filter(|m| ids.contains(&m.id)).min_by_key(|m| m.id != *first) else { return };
         let title = self.st.lives.get(&m.id).map_or(String::new(), |l| l.title.clone());
-        self.say(&tr("{} is on air").replace("{}", &m.name), &title);
+        self.say(&tr("{} is on air").replace("{}", m.shown(smooth_core::i18n::language_code())), &title);
         if let Some(t) = &mut self.st.toast {
             t.to = To::Live(m.id);
         }
@@ -2005,35 +2005,6 @@ impl App {
                 if !self.st.cfg.alerts.muted.contains(&id) {
                     let app = self.st.app_name(&id);
                     self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
-                }
-            }
-        }
-    }
-    /// Say when a limit is nearly used up, and when it is back.
-    fn limits(&mut self) {
-        let now = util::now();
-        let seats = usage::seats(&self.st.cfg.ai, &self.st.accounts);
-        let mut news = vec![];
-        for (p, seat) in self.st.accounts.iter().zip(seats) {
-            for w in &p.windows {
-                let is = w.current(now);
-                let was = self.used_up.insert((p.id.clone(), w.label.clone(), w.length), is.used);
-                if let Some(t) = was.and_then(|was| usage::turn(was, is.used)).filter(|_| seat != Seat::Hidden) {
-                    news.push((p.name.clone(), t, is));
-                }
-            }
-        }
-        if self.st.cfg.ai.warn && !self.quiet() {
-            for (name, t, w) in news {
-                let what = crate::views::widgets::window_name(&w);
-                let limit = |used| crate::views::bar::limit(&self.st.cfg.ai, used);
-                match t {
-                    Turn::NearlyOut if w.resets_at > now => self.say(
-                        &format!("{name}: {}", tr("limit nearly used up")),
-                        &format!("{what}: {}, {}", limit(w.used), tr("resets in {}").replace("{}", &smooth_core::i18n::span(w.resets_at - now))),
-                    ),
-                    Turn::NearlyOut => self.say(&format!("{name}: {}", tr("limit nearly used up")), &format!("{what}: {}", limit(w.used))),
-                    Turn::Fresh => self.say(&format!("{name}: {}", tr("limit is back")), &what),
                 }
             }
         }
@@ -2209,16 +2180,13 @@ impl App {
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
-        if was.ai != now.ai {
-            self.after(Tick::Limits, 0);
-        }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
         }
-        if was.stella.oshi != now.stella.oshi || was.stella.accent != now.stella.accent || was.stella.members != now.stella.members {
+        if was.stella.logo != now.stella.logo || was.stella.accent != now.stella.accent || was.stella.members != now.stella.members {
             // 강조색을 위해 로고 다시 읽기
-            self.st.oshi_tint = None;
-            if let Some(m) = now.stella.favourite() {
+            self.st.logo_tint = None;
+            if let Some(m) = now.stella.logo() {
                 self.st.icons.borrow_mut().remove(&m.picture());
             }
             self.look();
@@ -2227,6 +2195,11 @@ impl App {
         if was.stella.live != now.stella.live || was.stella.members != now.stella.members {
             self.st.lives.clear();
             self.later(Tick::Stella, 0);
+        }
+        if was.stella.schedule != now.stella.schedule || was.stella.members != now.stella.members {
+            self.st.schedule.clear();
+            self.st.schedule_at = None;
+            self.later(Tick::Plans, 0);
         }
         if was.stella != now.stella {
             self.dirty |= topic::STELLA | topic::PILL | topic::ICONS;

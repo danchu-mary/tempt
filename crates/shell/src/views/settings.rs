@@ -1,24 +1,24 @@
 //! Settings. Each page is a list of rows; every change applies at once.
-use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
-use smooth_core::i18n::{plural, tr};
+use smooth_core::i18n::tr;
 use smooth_core::release::Version;
-use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
 const NAV: f32 = 216.0;
+const NAV_ROW: f32 = 34.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
+        Page::Stella => (g::STAR, tr("STELLIVE")),
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
@@ -26,11 +26,21 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
-        Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
+}
+
+/// 사이드바의 묶음: 이름과 페이지
+fn groups() -> [(&'static str, &'static [Page]); 5] {
+    [
+        ("", &[Page::Stella]),
+        (tr("Basics"), &[Page::General, Page::Look]),
+        (tr("Bar and panels"), &[Page::Bar, Page::Home, Page::Search]),
+        (tr("Notifications and keys"), &[Page::Alerts, Page::Keys]),
+        (tr("More"), &[Page::Feeds, Page::Privacy, Page::About]),
+    ]
 }
 
 pub fn draw(ui: &mut Ui, p: Page) {
@@ -42,22 +52,33 @@ pub fn draw(ui: &mut Ui, p: Page) {
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 15.0, 600, c.text);
-    nav.cut_top(6.0);
-    for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
-        let on = x == p;
-        let (gl, name) = page(x);
-        if on {
-            ui.out.ring = Some((r, 12.0));
+    nav.cut_top(4.0);
+    // 페이지를 묶음별 카드로 나눔
+    for (label, pages) in groups() {
+        if !label.is_empty() {
+            let r = nav.cut_top(22.0);
+            ui.text(label, rect(r.x + 10.0, r.y + 2.0, r.w - 20.0, 18.0), 11.5, 600, c.faint);
         }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
-        let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
-        q.cut_left(11.0);
-        ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
-        if x == Page::About && ui.st.update.newer().is_some() {
-            ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
+        let card = nav.cut_top(pages.len() as f32 * NAV_ROW + 8.0);
+        ui.p.fill(card, 14.0, c.card);
+        let mut rows = card.inset(4.0, 4.0);
+        for x in pages.iter().copied() {
+            let r = rows.cut_top(NAV_ROW).inset(0.0, 1.0);
+            let on = x == p;
+            let (gl, name) = page(x);
+            if on {
+                ui.out.ring = Some((r, 11.0));
+            }
+            ui.spot(r, name, 11.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
+            let mut q = r.inset(10.0, 0.0);
+            ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+            q.cut_left(10.0);
+            ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
+            if x == Page::About && ui.st.update.newer().is_some() {
+                ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
+            }
         }
+        nav.cut_top(6.0);
     }
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
@@ -187,12 +208,10 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
-        Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
-        Island::Stella => "StelLive",
     }
 }
 
@@ -200,6 +219,27 @@ fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     match p {
+        Page::Stella => {
+            let members = cfg.stella.members();
+            let widest = members.iter().map(|m| l.ui.p.measure(&super::bar::name(m), 13.0, 600)).fold(0.0, f32::max);
+            let named = |id: &str, none: &'static str| members.iter().find(|m| m.id == id).map_or(none.to_string(), super::bar::name);
+            l.section(tr("Broadcasts"));
+            l.toggle(tr("Broadcasts in the pill"), tr("Asks CHZZK once a minute who is on air"), cfg.stella.live, |c| c.stella.live ^= true);
+            if cfg.stella.live {
+                l.select(tr("Shown first in the pill"), tr("Otherwise whoever has the most viewers"), &named(&cfg.stella.first, tr("Most viewers")), widest, Menu::First);
+                l.toggle(tr("Tell when somebody goes on air"), "", cfg.stella.notify, |c| c.stella.notify ^= true);
+                l.toggle(tr("Broadcast before music"), tr("The pill shows who is on air even while music plays"), cfg.stella.over_music, |c| c.stella.over_music ^= true);
+            }
+            l.section(tr("Schedule"));
+            l.toggle(tr("Today's schedule"), tr("Shown for members who are not on air. From StelLight"), cfg.stella.schedule, |c| c.stella.schedule ^= true);
+            l.section(tr("Start button"));
+            l.select(tr("Logo on the Start button"), "", &named(&cfg.stella.logo, tr("Default")), widest, Menu::Logo);
+            if !cfg.stella.logo.is_empty() {
+                l.toggle(tr("Colour of the logo"), tr("The accent colour comes from the logo"), cfg.stella.accent, |c| c.stella.accent ^= true);
+            }
+            l.button(tr("Your own logos"), tr("Named after the member, such as tabi.png"), tr("Open folder"), Act::Url(smooth_platform::util::data_dir().join("logos").to_string_lossy().into_owned()));
+            l.note(tr("A fan project, not connected with StelLive or NAVER."));
+        }
         Page::General => {
             l.section(tr("Basics"));
             let all = smooth_core::i18n::locales();
@@ -319,12 +359,6 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
-            l.section("T3 Code");
-            l.pick(
-                tr("Agents"),
-                if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
-                picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
-            );
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();
@@ -369,74 +403,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
-        Page::Ai => {
-            l.section(tr("Where the numbers come from"));
-            match st.found.t3 {
-                Some(n) => {
-                    let sub = format!("{} {}", tr("Found:"), plural(n as u64, "account with limits", "accounts with limits"));
-                    l.toggle("T3 Code", &sub, cfg.ai.t3, |c| c.ai.t3 ^= true)
-                }
-                None => {
-                    l.row("T3 Code", tr("Not on this PC. It knows the limits of all accounts you use in it"), 0.0);
-                }
-            }
-            let (now, sub) = match (cfg.ai.claude, st.claude_ready, st.found.claude) {
-                (true, true, _) => (Claude::Code, tr("Connected: limits update while you use it")),
-                (true, _, true) => (Claude::App, tr("Claude Code also tells when limits start over")),
-                (false, _, true) => (Claude::Off, tr("Nothing is read")),
-                _ => (Claude::Off, tr("Reads your limits from Claude Code, never your account")),
-            };
-            let mut ways = vec![(tr("Off"), Claude::Off), (tr("App"), Claude::App), ("Claude Code", Claude::Code)];
-            ways.retain(|w| w.1 != Claude::App || st.found.claude);
-            l.choose("Claude", sub, &ways.into_iter().map(|(n, c)| (n.to_string(), now == c, Act::Claude(c))).collect::<Vec<_>>());
-            l.toggle("Codex", tr("Reads what it writes down on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
-            for (i, s) in cfg.ai.sources.iter().enumerate() {
-                let name = if s.starts_with("https://") { short_url(s) } else { smooth_platform::util::file_stem(s) };
-                let sub = match st.found.own.get(i) {
-                    Some(0) => tr("No limits in there").to_string(),
-                    Some(n) => plural(*n as u64, "account with limits", "accounts with limits"),
-                    None => String::new(),
-                };
-                let gone = s.clone();
-                l.button(&name, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.ai.sources.retain(|x| *x != gone))));
-            }
-            l.field(tr("Something else"), tr("A JSON file or an https:// address"), Field::Limits, "C:\\…\\limits.json");
-            l.button(tr("Example of such a file"), tr("Any program or script can write one"), tr("Copy"), Act::Copy(EXAMPLE.into()));
-            if !st.accounts.is_empty() {
-                l.section(tr("Accounts"));
-                for (p, seat) in st.accounts.iter().zip(seats(&cfg.ai, &st.accounts)) {
-                    let used = p.main(cfg.ai.number, utc(st)).map_or(String::new(), |w| limit(&cfg.ai, w.used));
-                    let sub = if p.maker == p.name { used } else { format!("{}, {used}", p.maker) };
-                    let to = |s: Seat| -> Change {
-                        let id = p.id.clone();
-                        Rc::new(move |c: &mut Config| {
-                            c.ai.accounts.insert(id.clone(), s);
-                        })
-                    };
-                    l.pick(&p.name, &sub, &[(tr("On the bar"), Seat::Bar), (tr("In the panel"), Seat::Panel), (tr("Hidden"), Seat::Hidden)].map(|(n, s)| (n, seat == s, to(s))));
-                }
-            }
-            l.section(tr("On the bar"));
-            l.pick(
-                tr("How much to show"),
-                tr("A click always shows everything"),
-                picks!(cfg.ai.detail, ai.detail; tr("Only rings") => Detail::Rings, tr("Numbers") => Detail::Numbers, tr("Names too") => Detail::Names),
-            );
-            l.pick(tr("Numbers and rings show"), "", picks!(cfg.ai.count, ai.count; tr("What is left") => Count::Left, tr("What is used") => Count::Used));
-            l.pick(tr("Which limit"), "", picks!(cfg.ai.number, ai.number; tr("The most used") => Number::Fullest, tr("Session") => Number::Session, tr("Week") => Number::Week));
-            let on = cfg.bar.order.contains(&Island::Ai);
-            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Ai) } else { c.bar.order.push(Island::Ai) })));
-            l.section(tr("Notifications"));
-            l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
-        }
         Page::Feeds => {
-            l.section("StelLive");
-            l.toggle(tr("Broadcasts in the pill"), tr("Asks CHZZK once a minute who is on air"), cfg.stella.live, |c| c.stella.live ^= true);
-            if cfg.stella.live {
-                l.toggle(tr("Tell when somebody goes on air"), "", cfg.stella.notify, |c| c.stella.notify ^= true);
-                l.toggle(tr("Broadcast before music"), tr("The pill shows who is on air even while music plays"), cfg.stella.over_music, |c| c.stella.over_music ^= true);
-            }
-            l.toggle(tr("Colour of the favourite"), tr("The accent colour comes from their logo"), cfg.stella.accent, |c| c.stella.accent ^= true);
             l.section(tr("Weather"));
             match &cfg.weather.town {
                 Some(t) => l.button(&t.name, &t.region, tr("Remove"), Act::Set(Rc::new(|c| c.weather.town = None))),
@@ -471,6 +438,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Login codes are forgotten when StellaDesk closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
+            l.note(tr("CHZZK is asked who is on air and for the pictures of the channels, and StelLight for today's schedule, unless you switch them off."));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
@@ -489,13 +457,11 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
+            l.note(tr("Built on Smooth. A fan project, not connected with StelLive or NAVER."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
 }
-
-/// Limits from anywhere, in the format of `usage::own`.
-const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
 
 fn accent(l: &mut List) {
     let st = l.ui.st;

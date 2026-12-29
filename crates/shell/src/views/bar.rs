@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
+use smooth_core::config::{DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
@@ -78,9 +78,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = match i {
-            Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
-            Island::Stella => Some(if s.detail.is_empty() { s.label.clone() } else { s.detail.clone() }),
             _ => None,
         };
     }
@@ -98,17 +96,7 @@ fn detail(st: &State, i: Island) -> String {
             DiskShows::Activity => format!("{}: {}", d.letter, tr("{} active").replace("{}", &percent(d.busy))),
         }),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
-        Island::Ai => {
-            let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
-            let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
-            what + &all.join(", ")
-        }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
-        Island::Stella => st.cfg.stella.favourite().map_or(String::new(), |m| match on_air(st, &m.id) {
-            Some(l) if !l.title.is_empty() => format!("{}: {}", m.name, l.title),
-            Some(_) => format!("{}: {}", m.name, tr("On air")),
-            None => m.name,
-        }),
         _ => String::new(),
     }
 }
@@ -139,24 +127,36 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             Pill::Live(id) => {
                 let title = on_air(st, &id).map_or(String::new(), |l| l.title.clone());
-                (format!("{}: {}", member(st, &id)?.name, if title.is_empty() { tr("On air") } else { &title }), Act::Toggle(What::Widget(Island::Stella)))
+                (format!("{}: {}", name(&member(st, &id)?), if title.is_empty() { tr("On air") } else { &title }), Act::Toggle(What::Lives))
             }
+            // 방송 알약: 쉬는 동안에도 멤버 목록을 엶
+            Pill::Idle if st.cfg.stella.live => (tr("STELLIVE").to_string(), Act::Toggle(What::Lives)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
-        Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Stella => Some((super::settings::island_name(i).into(), Act::Toggle(What::Widget(i)))),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
 
+/// 화면 언어에 맞는 멤버 이름
+pub fn name(m: &Member) -> String {
+    m.shown(smooth_core::i18n::language_code()).to_string()
+}
+/// 멤버의 오늘 일정 한 줄, 없으면 없다는 말
+pub fn plan(st: &State, id: &str) -> String {
+    match st.schedule.get(id).filter(|_| st.cfg.stella.schedule) {
+        Some(p) => p.line(),
+        None if st.cfg.stella.schedule => tr("No schedule today").to_string(),
+        None => tr("Offline").to_string(),
+    }
+}
 /// id로 멤버 찾기
 pub fn member(st: &State, id: &str) -> Option<Member> {
     st.cfg.stella.members().into_iter().find(|m| m.id == id)
@@ -174,7 +174,7 @@ pub fn face(ui: &Ui, m: &Member, r: Rect) {
         Some(b) => ui.p.image(&b, r, r.h / 2.0, 1.0),
         None => {
             ui.p.fill(r, r.h / 2.0, ui.c.track);
-            let l: String = m.name.chars().next().unwrap_or('?').to_uppercase().collect();
+            let l: String = name(m).chars().next().unwrap_or('?').to_uppercase().collect();
             ui.p.text(&l, r, Ui::style(r.h * 0.46, 600, ui.c.dim, Align::Center));
         }
     }
@@ -185,22 +185,6 @@ pub fn live_dot(ui: &Ui, r: Rect) {
     ui.p.circle(x, y, k + 1.6, ui.c.solid);
     ui.p.circle(x, y, k, ui.c.bad);
 }
-/// 로고 섬: 최애 로고, 없으면 별
-fn logo(ui: &mut Ui, r: Rect) {
-    let Some(m) = ui.st.cfg.stella.favourite() else { return ui.p.icon(g::STAR, r, 18.0, ui.c.accent) };
-    let r = r.center(r.h - 6.0, r.h - 6.0);
-    face(ui, &m, r);
-    if on_air(ui.st, &m.id).is_some() {
-        live_dot(ui, r);
-    }
-}
-
-/// The AI accounts on the bar, each with the limit that stands for it.
-fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth_core::usage::Window)> {
-    let seats = smooth_core::usage::seats(&st.cfg.ai, &st.accounts);
-    st.accounts.iter().zip(seats).filter(|x| x.1 == smooth_core::config::Seat::Bar).filter_map(|(p, _)| Some((p, p.main(st.cfg.ai.number, utc(st))?)))
-}
-
 pub fn percent(v: f32) -> String {
     smooth_core::i18n::percent((v.clamp(0.0, 1.0) * 100.0).round() as u32)
 }
@@ -211,22 +195,6 @@ pub fn load_color(c: &Palette, v: f32) -> Color {
         c.warn
     } else {
         c.accent
-    }
-}
-/// The empty part next to it. That is all there is to see of a limit with nothing left, so it has to say so.
-pub fn load_track(c: &Palette, v: f32) -> Color {
-    if v > 0.8 {
-        load_color(c, v).alpha(0.3)
-    } else {
-        c.track
-    }
-}
-/// How far a limit is used, in words.
-pub fn limit(ai: &Ai, used: f32) -> String {
-    let p = percent(ai.shown(used / 100.0));
-    match ai.count {
-        Count::Left => tr("{} left").replace("{}", &p),
-        Count::Used => p,
     }
 }
 pub fn speed(v: f64) -> String {
@@ -319,7 +287,6 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
-        Island::Stella => return f.add(H, logo),
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -424,40 +391,6 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }
-        Island::Ai => {
-            let mut any = false;
-            let cfg = &st.cfg.ai;
-            if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
-                // One small thing, quiet until a limit is nearly used up. The rest is a click away.
-                f.x = (f.h - 24.0) / 2.0;
-                f.add(24.0, |ui, r| {
-                    for (i, (_, w)) in on_bar(st).take(3).enumerate() {
-                        let v = w.used / 100.0;
-                        ui.p.ring(r.cx(), r.cy(), 10.6 - 3.7 * i as f32, 2.3, cfg.shown(v), if v > 0.8 { load_color(&c, v) } else { c.dim }, load_track(&c, v));
-                    }
-                });
-                f.x += (f.h - 24.0) / 2.0;
-                return;
-            }
-            for (p, w) in on_bar(st) {
-                let v = w.used / 100.0;
-                let shown = cfg.shown(v);
-                f.gap(if any { 12.0 } else { 0.0 });
-                any = true;
-                f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, load_color(&c, v), load_track(&c, v)));
-                f.gap(7.0);
-                if cfg.detail == Detail::Names {
-                    f.text(&p.name, 12.5, 400, c.dim);
-                    f.gap(5.0);
-                }
-                f.sized(&percent(shown), "88%", 13.0, 600, c.text);
-            }
-            if !any {
-                f.icon(g::BOLT, 14.0, c.dim);
-                f.gap(7.0);
-                f.text(tr("AI limits"), 12.5, 400, c.dim);
-            }
-        }
         Island::Github => {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
@@ -514,7 +447,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
     f.add(SLOT, |ui, r| {
         let a = r.center(36.0, 32.0);
-        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
+        // 고른 멤버의 로고, 없으면 기본 표식
+        let draw = match st.cfg.stella.logo().and_then(|m| ui.st.icon(&m.picture())) {
+            Some(b) => Drawn::Face(b),
+            None => Drawn::Mark,
+        };
+        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Power));
         s.pic = Some(START.into());
@@ -607,6 +545,30 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
+        Pill::Idle if st.cfg.stella.live => {
+            // 방송이 없을 때: 먼저 보일 멤버의 오늘 일정
+            match member(st, &st.cfg.stella.first) {
+                Some(m) => {
+                    f.gap(8.0);
+                    f.add(30.0, |ui, r| face(ui, &m, r.center(30.0, 30.0)));
+                    f.gap(10.0);
+                    let (who, what) = (name(&m), plan(st, &m.id));
+                    let w = f.sh.measure(&who, 13.0, 600, None).0.max(f.sh.measure(&what, 11.5, 400, None).0).ceil() + 2.0;
+                    f.add(w.clamp(60.0, 230.0), |ui, r| {
+                        ui.text(&who, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                        ui.text(&what, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                    });
+                    f.gap(18.0);
+                }
+                None => {
+                    f.gap(18.0);
+                    f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
+                    f.gap(9.0);
+                    f.text(tr("Nobody is on air"), 13.5, 600, c.text);
+                    f.gap(20.0);
+                }
+            }
+        }
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
@@ -682,9 +644,10 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(10.0);
             let title = if l.title.is_empty() { tr("On air").to_string() } else { l.title.clone() };
-            let w = f.sh.measure(&m.name, 13.0, 600, None).0.max(f.sh.measure(&title, 11.5, 400, None).0).ceil() + 2.0;
+            let who = name(&m);
+            let w = f.sh.measure(&who, 13.0, 600, None).0.max(f.sh.measure(&title, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w.clamp(60.0, 230.0), |ui, r| {
-                ui.text(&m.name, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(&who, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
                 ui.text(&title, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
             });
             f.gap(12.0);
