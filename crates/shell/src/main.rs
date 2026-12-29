@@ -74,6 +74,15 @@ fn main() {
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--restore" => taskbar::restore(),
+        // 점검용: Windows 캘린더를 읽을 수 있는지 파일에 적음
+        "--calendar" => {
+            let now = smooth_platform::util::now();
+            let said = match smooth_platform::calendar::appointments(now - 60 * 86400, 430) {
+                Ok(v) => format!("ok: {} appointments", v.len()),
+                Err(e) => format!("error: {e}"),
+            };
+            let _ = std::fs::write(arg(1), said);
+        }
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {

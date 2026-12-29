@@ -76,6 +76,23 @@ if ($start) {
     '시작 버튼을 찾지 못했습니다.'
 }
 
+# 시계를 눌러 홈 패널 열기: 인사말과 캘린더의 일정
+$clock = Button (Tree 'tree') { param($n) $n -like '홈 패널,*' }
+if ($clock) {
+    Click $clock
+    Start-Sleep 5
+    Shot 'home'
+    Tree 'tree-home' | Out-Null
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep 2
+} else {
+    '시계 버튼을 찾지 못했습니다.'
+}
+
+# Windows 캘린더를 읽을 수 있는지 기록
+Start-Process $exe -ArgumentList '--calendar', (Join-Path $shots 'calendar.txt') -Wait
+Get-Content (Join-Path $shots 'calendar.txt') -ErrorAction SilentlyContinue
+
 # 실행 중에 한 번 더 실행하면 설정 창이 열림
 & $exe
 Start-Sleep 5
