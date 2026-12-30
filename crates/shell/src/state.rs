@@ -376,6 +376,12 @@ pub struct State {
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
+    /// Windows가 알려 준 그대로. 표시를 껐으면 `track`과 `players`는 비어 있음
+    pub heard: (Option<os::media::Track>, Vec<os::media::Player>),
+    /// 가사를 물어본 노래(제목과 가수)와 받은 가사. 아직 안 왔거나 없으면 빈 목록
+    /// 재생 중이라고 마지막으로 들은 때
+    pub played: Option<Instant>,
+    pub lyrics: ((String, String), Vec<smooth_core::lyrics::Line>),
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -485,6 +491,9 @@ impl State {
             wanted: Default::default(),
             track: None,
             players: vec![],
+            heard: (None, vec![]),
+            played: None,
+            lyrics: Default::default(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),
@@ -642,7 +651,11 @@ impl State {
     }
     /// 방송이 스텔라버블을 차지한 동안 재생 중인 음악은 옆의 버블로 감
     pub fn side_music(&self) -> bool {
-        self.cfg.stella.over_music && self.track.as_ref().is_some_and(|t| t.playing) && !self.on_air().is_empty()
+        self.cfg.stella.over_music && self.playing() && !self.on_air().is_empty()
+    }
+    /// 재생 중인지. 방금까지 재생했으면 잠깐 끊겨도 재생 중으로 봄
+    pub fn playing(&self) -> bool {
+        self.track.as_ref().is_some_and(|t| t.playing || self.played.is_some_and(|p| p.elapsed() < Duration::from_millis(1500)))
     }
     /// 막대에 놓을 섬의 순서: 설정한 순서에 음악 버블을 더함
     pub fn order(&self) -> Vec<Island> {
@@ -654,7 +667,7 @@ impl State {
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
-        let playing = self.track.as_ref().is_some_and(|t| t.playing);
+        let playing = self.playing();
         let live = self.on_air().into_iter().next().filter(|_| self.cfg.stella.over_music || !playing);
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -780,9 +793,11 @@ mod tests {
         assert_eq!(st.pill(), Pill::Live("rin".into()));
         st.cfg.stella.first = "tabi".into();
         assert_eq!(st.pill(), Pill::Live("tabi".into()));
-        // 시작 버튼 로고의 멤버도 먼저
-        st.cfg.stella.first.clear();
+        // 시작 버튼 로고는 순서를 바꾸지 않음
+        st.cfg.stella.pin("tabi");
         st.cfg.stella.logo = "tabi".into();
+        assert_eq!(st.pill(), Pill::Live("rin".into()));
+        st.cfg.stella.pin("tabi");
         assert_eq!(st.pill(), Pill::Live("tabi".into()));
         // 음악 우선 여부는 설정에 따름
         st.track = Some(os::media::Track {

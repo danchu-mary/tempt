@@ -251,7 +251,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Start button"));
             l.select(tr("Logo on the Start button"), "", &named(&cfg.stella.logo, tr("Default")), widest, Menu::Logo);
-            if !cfg.stella.logo.is_empty() {
+            if cfg.stella.colour().is_some() {
                 l.toggle(tr("Colour of the logo"), tr("The accent colour comes from the logo"), cfg.stella.accent, |c| c.stella.accent ^= true);
             }
             l.note(tr("A fan project, not connected with StelLive or NAVER."));
@@ -285,6 +285,7 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
             accent(l);
+            l.toggle(tr("Gradient"), tr("The glass is coloured with the accent on one side and fades towards the other"), cfg.look.gradient, |c| c.look.gradient ^= true);
             let font = if cfg.look.font.is_empty() { tr("System font") } else { &cfg.look.font };
             l.select(tr("Typeface"), "", font, 170.0, Menu::Font);
             l.section(tr("Motion"));
@@ -346,8 +347,15 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Home => {
+            l.section(tr("Music and videos"));
+            l.toggle(tr("Show what is playing"), tr("In the pill, in the bubble beside it and in the panel"), cfg.home.playing, |c| c.home.playing ^= true);
+            if cfg.home.playing {
+                l.toggle(tr("Lyrics"), tr("Looks for timed lyrics at LRCLIB and shows them under the song. The title and the artist are sent there"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
+            }
             l.section(tr("What the pill opens"));
-            l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
+            if cfg.home.playing {
+                l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
+            }
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);

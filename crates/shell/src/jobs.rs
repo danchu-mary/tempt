@@ -51,6 +51,8 @@ pub enum Msg {
     Files(String, Vec<os::files::Hit>),
     /// 검색어와 그 연관 검색어
     Suggest(String, Vec<String>),
+    /// 노래(제목과 가수)와 그 가사. 못 찾았으면 빈 목록
+    Lyrics((String, String), Vec<smooth_core::lyrics::Line>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
@@ -331,6 +333,16 @@ pub fn suggest(link: &Link, engine: smooth_core::config::Engine, query: String) 
         if ASKED.load(SeqCst) == turn {
             link.send(Msg::Suggest(query, found));
         }
+    });
+}
+
+/// 시간에 맞춘 가사를 LRCLIB에 물음. 제목과 가수로 먼저, 없으면 제목만으로
+pub fn lyrics(link: &Link, song: (String, String), duration: f64) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let urls = smooth_core::lyrics::urls(&song.0, &song.1);
+        let found = urls.iter().map(|u| os::web::get(u).map(|j| smooth_core::lyrics::pick(&j, duration)).unwrap_or_default()).find(|v| !v.is_empty());
+        link.send(Msg::Lyrics(song, found.unwrap_or_default()));
     });
 }
 

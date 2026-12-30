@@ -146,7 +146,7 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Stella {
-    /// 알약에 먼저 보일 멤버 id, 비면 시청자 순
+    /// 스텔라버블에 고정한 멤버 id, 비면 시청자 순
     #[serde(alias = "oshi")]
     pub first: String,
     /// 즐겨찾기한 멤버 id, 고른 순서. 방송 중이면 이들이 먼저 보임
@@ -186,19 +186,27 @@ impl Stella {
     pub fn member(&self, id: &str) -> Option<crate::stella::Member> {
         self.members().into_iter().find(|m| m.id == id)
     }
-    /// 먼저 보일 멤버: 따로 고른 멤버, 시작 버튼 로고의 멤버, 그다음 즐겨찾기
+    /// 먼저 보일 멤버: 스텔라버블에 고정한 멤버, 그다음 즐겨찾기. 시작 버튼 로고와는 상관없음
     pub fn favourites(&self) -> Vec<String> {
         let mut v: Vec<String> = vec![];
-        for id in [&self.first, &self.logo].into_iter().chain(&self.favourites) {
+        for id in [&self.first].into_iter().chain(&self.favourites) {
             if !id.is_empty() && !v.contains(id) {
                 v.push(id.clone());
             }
         }
         v
     }
-    /// 강조색을 정하는 멤버: 시작 버튼 로고의 멤버, 없으면 먼저 보일 멤버
+    /// 강조색을 정하는 멤버: 고정한 멤버, 즐겨찾기, 그도 없으면 시작 버튼 로고의 멤버
     pub fn colour(&self) -> Option<u32> {
-        [&self.logo, &self.first].into_iter().chain(&self.favourites).find(|id| !id.is_empty()).and_then(|id| crate::stella::colour(id))
+        [&self.first].into_iter().chain(&self.favourites).chain([&self.logo]).find(|id| !id.is_empty()).and_then(|id| crate::stella::colour(id))
+    }
+    /// 스텔라버블에 고정하거나 풂. 고정은 한 명뿐
+    pub fn pin(&mut self, id: &str) {
+        if self.first == id {
+            self.first.clear();
+        } else {
+            self.first = id.to_string();
+        }
     }
     /// 즐겨찾기에 넣거나 뺌
     pub fn favour(&mut self, id: &str) {
@@ -251,6 +259,8 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
+    /// 섬의 배경이 강조색에서 옅어지는 그라데이션
+    pub gradient: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -303,6 +313,10 @@ impl Bar {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Home {
+    /// 재생 중인 음악과 영상을 어디에든 보여 줌
+    pub playing: bool,
+    /// 재생 중인 노래의 가사를 LRCLIB에서 찾아 보여 줌
+    pub lyrics: bool,
     pub media: bool,
     pub timer: bool,
     pub stash: bool,
@@ -410,6 +424,7 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
+            gradient: true,
         }
     }
 }
@@ -439,7 +454,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { playing: true, lyrics: true, media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {

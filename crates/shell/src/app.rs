@@ -35,6 +35,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// 가사의 다음 장면
+    Lyrics,
+    /// 잠깐 끊긴 재생이 정말 끝났는지 다시 봄
+    Playing,
     Minute,
     Second,
     Stats,
@@ -520,6 +524,13 @@ impl App {
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
+        // 가사: 줄이 넘어가는 동안은 매 장면, 그 밖에는 다음 줄이 시작할 때
+        let music = home || self.shown.panel.as_ref().is_some_and(|p| p.what == What::Widget(Island::Music));
+        let wait = self.st.track.as_ref().filter(|t| music && t.playing && !self.st.lyrics.1.is_empty()).map(|t| crate::views::home::lyrics_wait(&self.st.lyrics.1, t.now()));
+        match wait {
+            Some(ms) => self.after(Tick::Lyrics, ms),
+            None => self.cancel(Tick::Lyrics),
+        }
         // When does what the pill shows run out?
         let now = Instant::now();
         let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
@@ -715,6 +726,8 @@ impl App {
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::NoteGone => self.note_gone(false),
+            Tick::Lyrics => self.dirty |= topic::MEDIA,
+            Tick::Playing => self.show_playing(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
@@ -933,29 +946,69 @@ impl App {
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }
+}
+/// 재생이 끊겨도 이만큼은 이어지는 것으로 봄
+const HOLD: Duration = Duration::from_millis(1500);
+impl App {
+    /// 재생 중인 것을 화면에 반영. 표시를 껐으면 아무것도 없는 것으로 봄
+    fn show_playing(&mut self) {
+        let st = &mut self.st;
+        let on = st.cfg.home.playing;
+        let t = st.heard.0.clone().filter(|_| on);
+        st.players = if on { st.heard.1.clone() } else { vec![] };
+        // 다음 영상으로 넘어가거나 재생 위치를 옮기면 재생이 잠깐 끊긴 것으로 알려짐.
+        // 그때마다 버블이 사라졌다 나타나지 않게, 조금 기다려 보고 정말 끝났을 때만 반영함
+        let fresh = st.played.is_some_and(|p| p.elapsed() < HOLD);
+        if t.as_ref().is_some_and(|t| t.playing) {
+            st.played = Some(Instant::now());
+        } else if on && fresh {
+            self.later(Tick::Playing, HOLD.as_millis() as u64 + 20);
+            if t.is_none() && self.st.track.is_some() {
+                return;
+            }
+        }
+        let st = &mut self.st;
+        let new = t.as_ref().and_then(|t| t.cover.clone());
+        match new {
+            Some(p) => {
+                if !st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &p)) {
+                    let tint = smooth_core::color::accent(&p.rgba());
+                    st.cover = Some((p.clone(), Bitmap::new(p.w, p.h, p.bgra.clone()), tint));
+                }
+            }
+            None => st.cover = None,
+        }
+        st.track = t;
+        self.dirty |= topic::MEDIA | topic::PLAYERS;
+        self.keep_music_panel();
+        self.ask_lyrics();
+    }
+    /// 노래가 바뀌면 가사를 한 번 물음
+    fn ask_lyrics(&mut self) {
+        let st = &mut self.st;
+        let song = st.track.as_ref().filter(|_| st.cfg.home.lyrics).map(|t| (t.title.clone(), t.artist.clone(), t.duration));
+        let Some((title, artist, duration)) = song else {
+            st.lyrics = Default::default();
+            return;
+        };
+        // 길이는 조금 뒤에 알려지기도 해서, 그때까지 기다림
+        if st.lyrics.0 != (title.clone(), artist.clone()) && duration > 0.0 {
+            st.lyrics = ((title.clone(), artist.clone()), vec![]);
+            jobs::lyrics(&self.link, (title, artist), duration);
+        }
+    }
 
     pub fn message(&mut self, m: Msg) {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
-                st.players = players;
-                self.dirty |= topic::PLAYERS;
+                st.heard.1 = players;
+                self.show_playing();
             }
             Msg::Track(t) => {
-                let new = t.as_ref().and_then(|t| t.cover.clone());
-                match new {
-                    Some(p) => {
-                        if !st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &p)) {
-                            let tint = smooth_core::color::accent(&p.rgba());
-                            st.cover = Some((p.clone(), Bitmap::new(p.w, p.h, p.bgra.clone()), tint));
-                        }
-                    }
-                    None => st.cover = None,
-                }
-                st.track = t;
-                self.dirty |= topic::MEDIA;
-                self.keep_music_panel();
+                st.heard.0 = t;
+                self.show_playing();
             }
             Msg::Levels(v) => {
                 let playing = st.track.as_ref().is_some_and(|t| t.playing);
@@ -1121,6 +1174,12 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
+            Msg::Lyrics(song, lines) => {
+                if st.lyrics.0 == song && st.cfg.home.lyrics {
+                    st.lyrics.1 = lines;
+                    self.dirty |= topic::MEDIA;
+                }
+            }
             Msg::Suggest(q, v) => {
                 if st.draft(Field::Search).trim() == q {
                     st.results.retain(|h| !crate::search::suggested(h));
@@ -1246,6 +1305,9 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        if cfg.look.gradient {
+            self.st.pal = self.st.pal.washed();
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -2197,6 +2259,9 @@ impl App {
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
+        }
+        if was.home.playing != now.home.playing || was.home.lyrics != now.home.lyrics {
+            self.show_playing();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

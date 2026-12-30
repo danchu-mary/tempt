@@ -68,6 +68,9 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
         y += 116.0 + 10.0;
+        if lyrics_on(st) {
+            y += LYRICS + 10.0;
+        }
     }
     if h.timer {
         y += 52.0 + 10.0;
@@ -125,6 +128,10 @@ pub fn draw(ui: &mut Ui) {
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
+        if lyrics_on(st) {
+            lyrics(ui, a.cut_top(LYRICS));
+            a.cut_top(10.0);
+        }
     }
     if h.timer {
         timer(ui, a.cut_top(52.0));
@@ -191,6 +198,51 @@ fn player_target(st: &State, source: &str) -> Option<Act> {
 
 /// 음악 버블에서 펼쳐지는 패널의 크기: 음악 카드 하나
 pub const MUSIC: (f32, f32) = (420.0, 136.0);
+
+/// 가사 칸과 그 한 줄의 높이, 줄이 넘어가는 데 걸리는 시간(초)
+pub const LYRICS: f32 = 112.0;
+const LINE: f32 = 28.0;
+const TURN: f64 = 0.35;
+
+pub fn lyrics_on(st: &State) -> bool {
+    st.track.is_some() && !st.lyrics.1.is_empty()
+}
+/// 가사를 다시 그릴 때까지(ms): 줄이 넘어가는 동안은 매 장면, 아니면 다음 줄이 시작할 때
+pub fn lyrics_wait(lines: &[smooth_core::lyrics::Line], now: f64) -> u64 {
+    let i = smooth_core::lyrics::current(lines, now);
+    if i.is_some_and(|i| now - lines[i].at < TURN) {
+        return 16;
+    }
+    let next = lines.get(i.map_or(0, |i| i + 1)).map(|l| l.at - now);
+    next.map_or(1000, |s| ((s.max(0.0) * 1000.0) as u64).clamp(16, 1000))
+}
+/// 지금 부르는 줄이 가운데에 또렷하게, 앞뒤 줄은 흐리게. 줄이 바뀌면 한 줄만큼 밀려 올라감
+pub(super) fn lyrics(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let Some(t) = &st.track else { return };
+    let lines = &st.lyrics.1;
+    let now = t.now();
+    let pos = match smooth_core::lyrics::current(lines, now) {
+        Some(i) => {
+            let k = ((now - lines[i].at) / TURN).clamp(0.0, 1.0) as f32;
+            i as f32 - (1.0 - k).powi(3)
+        }
+        None => -0.5,
+    };
+    ui.p.fill(r, 18.0, music_color(st).alpha(0.08));
+    ui.p.clip(r);
+    for (j, l) in lines.iter().enumerate() {
+        let far = (j as f32 - pos).abs();
+        let y = r.cy() - LINE / 2.0 + (j as f32 - pos) * LINE;
+        if y + LINE < r.y || y > r.y + r.h {
+            continue;
+        }
+        let col = c.dim.mix(c.text, (1.0 - far).clamp(0.0, 1.0)).alpha((1.0 - far / 2.6).clamp(0.0, 1.0));
+        let text = if l.text.is_empty() { "♪" } else { &l.text };
+        ui.text(text, rect(r.x + 16.0, y, r.w - 32.0, LINE), 15.0, 700, col);
+    }
+    ui.p.unclip();
+}
 
 pub(super) fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);

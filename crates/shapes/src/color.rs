@@ -137,6 +137,8 @@ pub struct Palette {
     pub on_accent: Color,
     /// Glass tint, top and bottom.
     pub tint: (Color, Color),
+    /// 색이 위아래가 아니라 왼쪽에서 오른쪽으로 번짐: `tint`의 앞이 왼쪽
+    pub wash: bool,
     /// The opaque fallback when Windows' transparency effects are off.
     pub solid: Color,
     pub rim: Color,
@@ -146,6 +148,14 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// 유리의 왼쪽을 강조색으로 물들여 오른쪽으로 옅어지게 함
+    pub fn washed(mut self) -> Self {
+        let a = self.tint.0.a;
+        let side = self.tint.0.mix(self.accent, if self.dark { 0.34 } else { 0.26 });
+        self.tint = (side.alpha(a), self.tint.1.alpha(a));
+        self.wash = true;
+        self
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -155,6 +165,7 @@ impl Palette {
             let deep = Color::from_hsl(h, 0.20, 0.055);
             Self {
                 dark,
+                wash: false,
                 text: rgb(0xf6f6f8),
                 dim: Color::WHITE.alpha(0.66),
                 faint: Color::WHITE.alpha(0.42),
@@ -183,6 +194,7 @@ impl Palette {
             }
             Self {
                 dark,
+                wash: false,
                 text: rgb(0x16161a),
                 dim: Color::BLACK.alpha(0.62),
                 faint: Color::BLACK.alpha(0.44),

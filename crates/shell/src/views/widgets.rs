@@ -32,7 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
-            Island::Music => super::home::MUSIC,
+            Island::Music => (super::home::MUSIC.0, super::home::MUSIC.1 + if super::home::lyrics_on(st) { super::home::LYRICS + 8.0 } else { 0.0 }),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
                 (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
@@ -67,7 +67,14 @@ pub fn draw(ui: &mut Ui, w: &What) {
         _ => return,
     };
     match i {
-        Island::Music => super::home::media(ui, ui.p.area().inset(10.0, 10.0)),
+        Island::Music => {
+            let mut a = ui.p.area().inset(10.0, 10.0);
+            super::home::media(ui, a.cut_top(super::home::MUSIC.1 - 20.0));
+            if super::home::lyrics_on(st) {
+                a.cut_top(8.0);
+                super::home::lyrics(ui, a);
+            }
+        }
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
@@ -438,6 +445,13 @@ pub fn lives_body(ui: &mut Ui) {
         ui.p.icon(if on { g::STAR_FULL } else { g::STAR }, star, 15.0, if on { c.accent } else { c.faint });
         let s = ui.spot(star, &format!("{}: {who}", tr("Favourite")), 14.0, Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.stella.favour(&id))));
         s.role = Role::Toggle(on);
+        // 고정: 한 명만. 누구보다 먼저 나오고, 방송이 없을 때는 이 멤버의 일정이 나옴
+        let held = st.cfg.stella.first == m.id;
+        let pin = q.cut_right(28.0).center(28.0, 28.0);
+        let id = m.id.clone();
+        ui.p.icon(if held { g::UNPIN } else { g::PIN }, pin, 14.0, if held { c.accent } else { c.faint });
+        let s = ui.spot(pin, &format!("{}: {who}", tr("Keep in the pill")), 14.0, Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.stella.pin(&id))));
+        s.role = Role::Toggle(held);
         q.cut_right(4.0);
         let pic = q.cut_left(36.0).center(36.0, 36.0);
         face(ui, m, pic);

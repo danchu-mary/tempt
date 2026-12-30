@@ -72,10 +72,10 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
     let bar = st.pins().iter().any(|p| p == id);
     v.push(if bar { (g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.into())) } else { (g::PIN, tr("Pin to the bar"), Act::Pin(id.into())) });
     let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
-        Remove::No => vec![],
         // Steam asks by itself, and the list of Windows has a button of its own.
         Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into()))],
-        Remove::List => vec![(g::DELETE, tr("Uninstall…"), Act::Url("ms-settings:appsfeatures".into()))],
+        // 제거하는 방법을 모르는 앱도 Windows의 설치된 앱 목록으로는 갈 수 있게 함
+        Remove::No | Remove::List => vec![(g::DELETE, tr("Uninstall…"), Act::Url("ms-settings:appsfeatures".into()))],
         Remove::Package(_) | Remove::Entry(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
     };
     [run, v, gone]
@@ -222,7 +222,9 @@ mod tests {
         let mut st = state();
         let what = |st: &State, id: &str| with_app(st, id).concat().iter().map(|m| m.1).collect::<Vec<_>>();
         let (at, off) = ("Open file location", "Uninstall…");
-        assert!(![at, off].iter().any(|t| what(&st, "notepad").contains(t)));
+        // 제거는 언제나 있고, 방법을 모르면 Windows의 목록을 엶
+        assert!(!what(&st, "notepad").contains(&at) && what(&st, "notepad").contains(&off));
+        assert!(with_app(&st, "notepad")[2].iter().all(|m| matches!(&m.2, Act::Url(u) if u == "ms-settings:appsfeatures")));
         (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Entry(Default::default()));
         assert!([at, off].iter().all(|t| what(&st, "notepad").contains(t)));
         // Nothing goes without a question.
