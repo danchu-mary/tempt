@@ -196,6 +196,10 @@ impl Stella {
         }
         v
     }
+    /// 강조색을 정하는 멤버: 시작 버튼 로고의 멤버, 없으면 먼저 보일 멤버
+    pub fn colour(&self) -> Option<u32> {
+        [&self.logo, &self.first].into_iter().chain(&self.favourites).find(|id| !id.is_empty()).and_then(|id| crate::stella::colour(id))
+    }
     /// 즐겨찾기에 넣거나 뺌
     pub fn favour(&mut self, id: &str) {
         if self.favourites().iter().any(|f| f == id) {

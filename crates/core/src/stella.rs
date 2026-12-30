@@ -40,6 +40,28 @@ const MEMBERS: &[(&str, &str, &str, &str, &str)] = &[
     ("mary", "토키노 메리", "Tokino Mary", "常乃メリ", "792acf9ca28b42918710327e14b06b68"),
 ];
 
+/// 기본 멤버의 대표 색. 2026-12-30 stellarium.kr의 스텔라 페이지 기준
+const COLOURS: &[(&str, u32)] = &[
+    ("yuni", 0x6D78E2),
+    ("huya", 0x59467C),
+    ("hina", 0xEEDDC2),
+    ("mashiro", 0x525054),
+    ("lize", 0x8C2830),
+    ("tabi", 0x97C3E7),
+    ("shibuki", 0xBDA4E4),
+    ("rin", 0x3B64BA),
+    ("nana", 0xD17C85),
+    ("riko", 0xAECEA9),
+    ("toa", 0x513661),
+    ("rang", 0xC29730),
+    ("hiyori", 0xF99ABD),
+    ("mary", 0xEED06F),
+];
+/// 멤버의 대표 색(0xRRGGBB). 기본 멤버만 있음
+pub fn colour(id: &str) -> Option<u32> {
+    COLOURS.iter().find(|c| c.0 == id).map(|c| c.1)
+}
+
 /// 상징 로고 그림 키의 머리말
 pub const EMBLEM: &str = "emblem:";
 /// 상징 로고가 프로그램에 들어 있는 멤버인지. 기본 멤버만 해당
@@ -289,6 +311,11 @@ mod tests {
         let ids: std::collections::HashSet<_> = all.iter().map(|m| &m.id).collect();
         let channels: std::collections::HashSet<_> = all.iter().map(|m| &m.channel).collect();
         assert_eq!((ids.len(), channels.len()), (all.len(), all.len()));
+    }
+    #[test]
+    fn every_member_that_comes_along_has_a_colour() {
+        assert!(defaults().iter().all(|m| colour(&m.id).is_some()));
+        assert_eq!((colour("tabi"), colour("nobody")), (Some(0x97C3E7), None));
     }
     #[test]
     fn reads_a_broadcast() {

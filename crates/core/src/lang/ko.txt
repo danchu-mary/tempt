@@ -379,8 +379,8 @@ Members in the calendar = 일정에 표시할 스텔라
 Shown for members who are not on air. From StelLight = 방송 중이 아닌 멤버에게 표시합니다. 출처: StelLight
 Otherwise whoever has the most viewers = 고르지 않으면 시청자가 가장 많은 멤버를 보여 줍니다.
 Start button = 시작 버튼
-Colour of the logo = 로고 색상
-The accent colour comes from the logo = 강조 색상을 로고에서 가져옵니다.
+Colour of the logo = 스텔라 색상
+The accent colour comes from the logo = 강조 색상이 시작 버튼 로고로 고른 스텔라의 대표 색을 따릅니다. 로고를 고르지 않았으면 먼저 보일 멤버를 따릅니다.
 A fan project, not connected with StelLive or NAVER. = 팬이 만든 프로젝트이며 스텔라이브나 네이버와 관련이 없습니다.
 
 # ── 설정 창: 일반 탭 ──

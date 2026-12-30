@@ -1233,7 +1233,9 @@ impl App {
             "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
             c => Color::parse(c),
         };
-        let accent = accent.or(self.st.logo_tint.filter(|_| cfg.stella.accent && !cfg.stella.logo.is_empty())).unwrap_or(self.st.accent);
+        // 고른 스텔라의 대표 색. 직접 추가한 멤버는 색이 없어 로고에서 뽑은 색
+        let stella = cfg.stella.colour().map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))).or(self.st.logo_tint.filter(|_| !cfg.stella.logo.is_empty()));
+        let accent = accent.or(stella.filter(|_| cfg.stella.accent)).unwrap_or(self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -2218,7 +2220,7 @@ impl App {
         if now.general.updates && !was.general.updates {
             self.look_for_update();
         }
-        if was.stella.logo != now.stella.logo || was.stella.accent != now.stella.accent || was.stella.members != now.stella.members {
+        if was.stella.logo != now.stella.logo || was.stella.accent != now.stella.accent || was.stella.members != now.stella.members || was.stella.colour() != now.stella.colour() {
             // 강조색을 위해 로고 다시 읽기
             self.st.logo_tint = None;
             if let Some(m) = now.stella.logo() {
