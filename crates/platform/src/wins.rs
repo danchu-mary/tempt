@@ -474,6 +474,18 @@ pub fn shell_overlay(h: isize) -> bool {
     }
 }
 
+/// `h`가 Windows의 시작 메뉴인지
+pub fn native_start(h: isize) -> bool {
+    if h == 0 {
+        return false;
+    }
+    unsafe {
+        let mut p = 0;
+        GetWindowThreadProcessId(hwnd(h), Some(&mut p));
+        p != 0 && process_path(p).is_some_and(|e| e.to_lowercase().ends_with("\\startmenuexperiencehost.exe"))
+    }
+}
+
 /// Windows itself says a full-screen game is running.
 pub fn game_running() -> bool {
     unsafe { SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) }

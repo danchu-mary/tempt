@@ -1061,6 +1061,7 @@ impl App {
                 if self.game {
                     self.after(Tick::Windows, 40);
                 }
+                self.instead_of_start();
             }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Bubble(h)) => {
@@ -1409,6 +1410,26 @@ impl App {
     }
 
     /// Something other than the keys has changed the volume, and Windows is about to say so.
+    /// 관리자 권한으로 실행한 프로그램이 앞에 있으면 Win 키가 우리에게 오지 않아 Windows의 시작 메뉴가 열림.
+    /// 전체 화면 게임에서 흔한 일이라, 그 메뉴가 뜨면 우리 시작 메뉴로 바꿈
+    fn instead_of_start(&mut self) {
+        let g = &self.st.cfg.general;
+        if self.run.trial || self.run.hands_off || !g.replace_taskbar || !g.win_key {
+            return;
+        }
+        let front = wins::foreground();
+        if !wins::native_start(front) {
+            return;
+        }
+        if self.panel() != Some(&What::Start) {
+            // 우리 창이 앞에 오면 Windows의 메뉴는 스스로 닫힘
+            self.open(What::Start, Some(self.here()), None);
+        }
+        // 닫을 때 Windows의 메뉴로 돌아가지 않게 함
+        if self.before == front {
+            self.before = 0;
+        }
+    }
     fn instead_of_bubble(&mut self) {
         // Whoever leaves the volume keys to Windows wants its bubble, and in a game nothing of ours is in the way.
         if keys::VOLUME.load(Relaxed) && !self.game {
