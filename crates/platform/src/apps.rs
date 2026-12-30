@@ -413,6 +413,20 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
     }
 }
 
+/// 끌어다 놓은 파일이 가리키는 프로그램: 앱 ID와 실행 대상. 바로 가기면 그 대상, 실행 파일이면 그 자체
+pub fn dropped_app(path: &str) -> Option<(String, String)> {
+    let ext = Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "exe" => Some((String::new(), path.to_string())),
+        "lnk" | "url" | "appref-ms" => unsafe {
+            let i: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+            let (id, target) = (prop(&i, &PKEY_AppUserModel_ID), prop(&i, &PKEY_Link_TargetParsingPath));
+            (!id.is_empty() || !target.is_empty()).then_some((id, target))
+        },
+        _ => None,
+    }
+}
+
 /// Recently used documents, newest first: name and full path.
 pub fn recent(max: usize) -> Vec<(String, String)> {
     let Some(dir) = std::env::var_os("APPDATA") else { return vec![] };

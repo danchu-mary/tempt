@@ -149,6 +149,9 @@ pub struct Stella {
     /// 알약에 먼저 보일 멤버 id, 비면 시청자 순
     #[serde(alias = "oshi")]
     pub first: String,
+    /// 즐겨찾기한 멤버 id, 고른 순서. 방송 중이면 이들이 먼저 보임
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub favourites: Vec<String>,
     /// 시작 버튼에 쓸 로고의 멤버 id, 비면 기본 표식
     pub logo: String,
     /// 방송 여부 확인
@@ -169,7 +172,7 @@ pub struct Stella {
 }
 impl Default for Stella {
     fn default() -> Self {
-        Self { first: String::new(), logo: String::new(), live: true, notify: true, over_music: true, accent: true, schedule: true, hidden: vec![], members: vec![] }
+        Self { first: String::new(), favourites: vec![], logo: String::new(), live: true, notify: true, over_music: true, accent: true, schedule: true, hidden: vec![], members: vec![] }
     }
 }
 impl Stella {
@@ -182,6 +185,27 @@ impl Stella {
     }
     pub fn member(&self, id: &str) -> Option<crate::stella::Member> {
         self.members().into_iter().find(|m| m.id == id)
+    }
+    /// 먼저 보일 멤버: 맨 앞에 고른 멤버, 그다음 즐겨찾기
+    pub fn favourites(&self) -> Vec<String> {
+        let mut v: Vec<String> = vec![];
+        for id in std::iter::once(&self.first).chain(&self.favourites) {
+            if !id.is_empty() && !v.contains(id) {
+                v.push(id.clone());
+            }
+        }
+        v
+    }
+    /// 즐겨찾기에 넣거나 뺌
+    pub fn favour(&mut self, id: &str) {
+        if self.favourites().iter().any(|f| f == id) {
+            self.favourites.retain(|f| f != id);
+            if self.first == id {
+                self.first.clear();
+            }
+        } else {
+            self.favourites.push(id.to_string());
+        }
     }
     /// 시작 버튼 로고의 멤버
     pub fn logo(&self) -> Option<crate::stella::Member> {

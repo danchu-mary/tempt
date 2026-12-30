@@ -229,17 +229,28 @@ pub fn plans(members: &[Member], rows: &[(String, Plan)]) -> BTreeMap<String, Pl
     out
 }
 
-/// 방송 중인 멤버: 먼저 보일 멤버가 앞, 다음은 시청자 순
-pub fn on_air<'a>(members: &'a [Member], lives: &BTreeMap<String, Live>, favourite: &str) -> Vec<&'a Member> {
+/// 즐겨찾기 안의 순서, 없으면 맨 뒤
+fn rank(favourites: &[String], id: &str) -> usize {
+    favourites.iter().position(|f| f == id).unwrap_or(usize::MAX)
+}
+/// 방송 중인 멤버: 즐겨찾기가 그 순서대로 앞, 다음은 시청자 순
+pub fn on_air<'a>(members: &'a [Member], lives: &BTreeMap<String, Live>, favourites: &[String]) -> Vec<&'a Member> {
     let mut v: Vec<_> = members.iter().filter(|m| lives.get(&m.id).is_some_and(|l| l.open)).collect();
-    v.sort_by_key(|m| (m.id != favourite, std::cmp::Reverse(lives[&m.id].viewers)));
+    v.sort_by_key(|m| (rank(favourites, &m.id), std::cmp::Reverse(lives[&m.id].viewers)));
     v
 }
 
-/// 전체 멤버, 방송 중인 멤버 먼저
-pub fn listed<'a>(members: &'a [Member], lives: &BTreeMap<String, Live>, favourite: &str) -> Vec<&'a Member> {
-    let mut v = on_air(members, lives, favourite);
-    let rest: Vec<_> = members.iter().filter(|m| !v.iter().any(|x| x.id == m.id)).collect();
+/// 오늘 쉬는 날인지: 일정 제목으로 판단
+pub fn resting(plan: Option<&Plan>) -> bool {
+    plan.is_some_and(|p| ["휴방", "休み", "お休み"].iter().any(|w| p.title.contains(w)) || p.title.to_lowercase().contains("day off"))
+}
+
+/// 전체 멤버: 방송 중, 즐겨찾기, 나머지, 휴방 순
+pub fn listed<'a>(members: &'a [Member], lives: &BTreeMap<String, Live>, favourites: &[String], plans: &BTreeMap<String, Plan>) -> Vec<&'a Member> {
+    let mut v = on_air(members, lives, favourites);
+    let mut rest: Vec<_> = members.iter().filter(|m| !v.iter().any(|x| x.id == m.id)).collect();
+    // 안정 정렬: 같은 묶음 안에서는 원래 순서
+    rest.sort_by_key(|m| (resting(plans.get(&m.id)), rank(favourites, &m.id)));
     v.extend(rest);
     v
 }
@@ -332,12 +343,28 @@ mod tests {
         let all = defaults();
         let l = lives(&[("yuni", true, 900), ("tabi", true, 100), ("rin", true, 5000), ("hina", false, 0)]);
         let ids = |v: Vec<&Member>| v.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
-        assert_eq!(ids(on_air(&all, &l, "tabi")), ["tabi", "rin", "yuni"]);
-        assert_eq!(ids(on_air(&all, &l, "")), ["rin", "yuni", "tabi"]);
-        assert_eq!(ids(on_air(&all, &l, "hina")), ["rin", "yuni", "tabi"]);
-        let everybody = ids(listed(&all, &l, "tabi"));
+        let fav = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(on_air(&all, &l, &fav(&["tabi"]))), ["tabi", "rin", "yuni"]);
+        assert_eq!(ids(on_air(&all, &l, &[])), ["rin", "yuni", "tabi"]);
+        assert_eq!(ids(on_air(&all, &l, &fav(&["hina"]))), ["rin", "yuni", "tabi"]);
+        // 즐겨찾기가 여럿이면 그 순서대로
+        assert_eq!(ids(on_air(&all, &l, &fav(&["yuni", "tabi"]))), ["yuni", "tabi", "rin"]);
+        let everybody = ids(listed(&all, &l, &fav(&["tabi"]), &BTreeMap::new()));
         assert_eq!(everybody.len(), all.len());
         assert_eq!(everybody[..5], ["tabi", "rin", "yuni", "huya", "hina"]);
+    }
+    #[test]
+    fn whoever_rests_today_goes_to_the_end() {
+        let all = defaults();
+        let l = lives(&[("rin", true, 10), ("huya", true, 5)]);
+        let plan = |t: &str| Plan { title: t.into(), ..Default::default() };
+        let plans: BTreeMap<String, Plan> = [("yuni".to_string(), plan("휴방")), ("huya".to_string(), plan("휴방")), ("hina".to_string(), plan("노래 방송"))].into();
+        let fav = ["mashiro".to_string(), "yuni".to_string()];
+        let ids: Vec<_> = listed(&all, &l, &fav, &plans).iter().map(|m| m.id.clone()).collect();
+        // 방송 중이면 휴방이라 적혀 있어도 위, 즐겨찾기는 그다음, 쉬는 즐겨찾기는 맨 아래
+        assert_eq!(ids[..4], ["rin", "huya", "mashiro", "hina"]);
+        assert_eq!(ids.last().unwrap(), "yuni");
+        assert!(resting(Some(&plan("오늘은 휴방입니다"))) && !resting(Some(&plan("저챗"))) && !resting(None));
     }
     #[test]
     fn going_on_air_is_news_only_once_and_not_at_the_start() {

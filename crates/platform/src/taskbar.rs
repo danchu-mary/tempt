@@ -146,6 +146,8 @@ pub fn hide() {
 }
 /// 우리가 투명하게 만든 작업 표시줄에 남기는 표시: 다른 프로세스도 읽음
 const VEILED: PCWSTR = w!("StellaDeskVeiled");
+/// 우리가 클릭이 지나가게 만든 작업 표시줄에 남기는 표시
+const THROUGH: PCWSTR = w!("StellaDeskThrough");
 
 /// Explorer는 설정이 바뀌거나 화면이 달라질 때 작업 표시줄을 다시 내보임. 숨기기 전까지 잠깐 보이지 않도록
 /// 아예 투명하게 해 둠. Explorer의 답을 기다리는 일이라 `ask` 안에서만 부름.
@@ -156,9 +158,18 @@ fn veil() {
     for h in explorer_bars() {
         unsafe {
             let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let mut add = 0;
             if ex & WS_EX_LAYERED.0 as isize == 0 {
-                SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as isize);
+                add |= WS_EX_LAYERED.0 as isize;
                 let _ = SetPropW(h, VEILED, Some(HANDLE(1 as _)));
+            }
+            // 보이지 않아도 클릭은 받으므로, 막대 사이 빈 곳을 눌렀을 때 Windows 작업 표시줄의 메뉴가 뜨지 않게 지나가게 함
+            if ex & WS_EX_TRANSPARENT.0 as isize == 0 {
+                add |= WS_EX_TRANSPARENT.0 as isize;
+                let _ = SetPropW(h, THROUGH, Some(HANDLE(1 as _)));
+            }
+            if add != 0 {
+                SetWindowLongPtrW(h, GWL_EXSTYLE, ex | add);
             }
             let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
         }
@@ -173,8 +184,15 @@ fn unveil(bars: &[HWND]) {
                 let _ = SetLayeredWindowAttributes(*h, COLORREF(0), 255, LWA_ALPHA);
             }
             // 우리가 붙인 속성만 뗌
+            let mut off = 0;
             if RemovePropW(*h, VEILED).is_ok_and(|p| !p.is_invalid()) {
-                SetWindowLongPtrW(*h, GWL_EXSTYLE, ex & !(WS_EX_LAYERED.0 as isize));
+                off |= WS_EX_LAYERED.0 as isize;
+            }
+            if RemovePropW(*h, THROUGH).is_ok_and(|p| !p.is_invalid()) {
+                off |= WS_EX_TRANSPARENT.0 as isize;
+            }
+            if off != 0 {
+                SetWindowLongPtrW(*h, GWL_EXSTYLE, ex & !off);
             }
         }
     }

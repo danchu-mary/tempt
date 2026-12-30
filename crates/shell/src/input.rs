@@ -1257,8 +1257,39 @@ impl App {
             None => self.after(Tick::Unhover, 350),
         }
     }
-    pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
+    /// 앱 섬에 놓은 바로 가기와 실행 파일이 가리키는 앱
+    fn dropped_apps(&self, h: isize, files: &[String]) -> Vec<String> {
+        let Some(n) = self.index(h) else { return vec![] };
+        let (x, y) = self.screens[n].desktop_point(self.last.0, self.last.1);
+        if !matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Apps), _))) {
+            return vec![];
+        }
+        let apps: Vec<(&str, &str)> = self.st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+        let one = |f: &String| {
+            let (id, target) = smooth_platform::apps::dropped_app(f)?;
+            match smooth_core::tasks::match_app(&id, &target, &apps) {
+                Some(i) => Some(self.st.apps[i].id.clone()),
+                // 앱 목록에 없는 프로그램은 실행 파일 그대로 고정
+                None => Some(target).filter(|t| t.to_lowercase().ends_with(".exe")),
+            }
+        };
+        files.iter().filter_map(one).collect()
+    }
+    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        // 바탕 화면의 바로 가기를 앱 섬에 놓으면 고정
+        let apps = self.dropped_apps(h, &files);
+        if !apps.is_empty() {
+            let mut v = self.st.pins().to_vec();
+            for id in apps {
+                if !v.contains(&id) {
+                    v.push(id);
+                }
+            }
+            self.set(|c| c.bar.pins = Some(v));
+            self.after(Tick::Unhover, 1200);
+            return;
+        }
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

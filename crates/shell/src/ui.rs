@@ -82,6 +82,7 @@ pub mod g {
     pub const CAST: char = '\u{EC15}';
     pub const PICKER: char = '\u{EF3C}';
     pub const STAR: char = '\u{E734}';
+    pub const STAR_FULL: char = '\u{E735}';
     pub const PEOPLE: char = '\u{E716}';
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';

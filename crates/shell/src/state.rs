@@ -194,6 +194,8 @@ pub enum Act {
     NotesClear,
     CopyCode,
     Day(Date),
+    /// 그날 일정 목록에서 몇 번째부터 보일지
+    AgendaFrom(usize),
     Month,
     EventDelete(usize),
     Field(Field),
@@ -434,6 +436,8 @@ pub struct State {
     // The interface itself.
     pub tab: Tab,
     pub day: Date,
+    /// 그날 일정 목록의 첫 줄
+    pub agenda_from: usize,
     pub month: bool,
     /// 홈 패널이 펼쳐지는 섬: 누른 곳(알약 또는 시계)
     pub home_at: Island,
@@ -524,6 +528,7 @@ impl State {
             timer: None,
             tab: Tab::Notes,
             day: Date::of(now),
+            agenda_from: 0,
             month: true,
             home_at: Island::Pill,
             drafts: Default::default(),
@@ -626,7 +631,7 @@ impl State {
             return vec![];
         }
         let all = self.cfg.stella.members();
-        smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.first).into_iter().cloned().collect()
+        smooth_core::stella::on_air(&all, &self.lives, &self.cfg.stella.favourites()).into_iter().cloned().collect()
     }
     /// 두 곳의 일정을 시작 순으로 합침
     pub fn merge_events(&mut self) {
@@ -764,6 +769,10 @@ mod tests {
         let on = |viewers| Live { open: true, viewers, ..Default::default() };
         assert_eq!(st.pill(), Pill::Idle);
         st.lives = [("rin".to_string(), on(900)), ("tabi".to_string(), on(100)), ("yuni".to_string(), Live::default())].into();
+        assert_eq!(st.pill(), Pill::Live("rin".into()));
+        st.cfg.stella.favour("tabi");
+        assert_eq!(st.pill(), Pill::Live("tabi".into()));
+        st.cfg.stella.favour("tabi");
         assert_eq!(st.pill(), Pill::Live("rin".into()));
         st.cfg.stella.first = "tabi".into();
         assert_eq!(st.pill(), Pill::Live("tabi".into()));

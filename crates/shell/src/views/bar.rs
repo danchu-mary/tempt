@@ -541,7 +541,7 @@ fn pill(f: &mut Flow, st: &State, shows: Pill) {
     match shows {
         Pill::Idle if st.cfg.stella.live => {
             // 방송이 없을 때: 먼저 보일 멤버의 오늘 일정
-            match member(st, &st.cfg.stella.first) {
+            match st.cfg.stella.favourites().first().and_then(|id| member(st, id)) {
                 Some(m) => {
                     f.gap(8.0);
                     f.add(30.0, |ui, r| face(ui, &m, r.center(30.0, 30.0)));

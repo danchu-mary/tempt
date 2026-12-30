@@ -92,6 +92,7 @@ Windows key and Alt+Tab = Windows 키와 Alt+Tab
 Open Start and the window switcher from here = StellaDesk에서 시작 화면과 창 전환기를 열 수 있습니다.
 Be there right after signing in = 로그인하면 바로 실행합니다.
 Shown first in the pill = 스텔라버블에 먼저 보일 멤버
+Favourite = 즐겨찾기
 Logo on the Start button = 시작 버튼 로고
 Language and members = 언어와 멤버
 

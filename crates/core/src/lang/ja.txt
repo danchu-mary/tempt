@@ -525,6 +525,7 @@ No schedule today = 今日の予定はありません
 Schedule from StelLight = スケジュール提供: StelLight
 Shown for members who are not on air. From StelLight = 配信中でないメンバーに表示します。提供: StelLight
 Shown first in the pill = ピルに最初に表示するメンバー
+Favourite = お気に入り
 Otherwise whoever has the most viewers = 選ばない場合は視聴者が最も多いメンバーを表示します
 Most viewers = 視聴者が最も多いメンバー
 Start button = スタート ボタン

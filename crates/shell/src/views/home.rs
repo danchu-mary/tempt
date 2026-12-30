@@ -11,6 +11,18 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// 화면이 넓으면 두 단: 왼쪽에 알림·할 일·보관함, 오른쪽에 캘린더
+const COL: f32 = 400.0;
+const GAP: f32 = 16.0;
+const WIDE: f32 = PAD * 2.0 + COL * 2.0 + GAP;
+/// 두 단일 때 왼쪽 목록의 최소 높이
+const TALL: f32 = 320.0;
+/// 일정 줄 수의 한도: 한 단, 두 단
+const FEW: usize = 4;
+const MANY: usize = 10;
+fn two(st: &State, ctx: Ctx) -> bool {
+    st.cfg.home.calendar && tab(st).is_some() && ctx.w >= WIDE + 48.0
+}
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -33,15 +45,15 @@ fn weeks(st: &State, month: bool) -> usize {
 /// 달력 한 주의 높이
 const WEEK: f32 = 42.0;
 /// 달력 아래 일정 줄 수: 없어도 안내 한 줄
-fn agenda_rows(st: &State) -> usize {
-    st.agenda(st.day).len().clamp(1, 4)
+fn agenda_rows(st: &State, most: usize) -> usize {
+    st.agenda(st.day).len().clamp(1, most)
 }
 fn calendar_height(weeks: usize, rows: usize) -> f32 {
     34.0 + 22.0 + weeks as f32 * WEEK + 8.0 + rows as f32 * 40.0 + 8.0 + 40.0
 }
 /// 주어진 높이에 들어가는 달력: 한 달 전체인지와 일정 줄 수. 모자라면 일정 줄부터 줄이고, 그래도 모자라면 한 주만
-fn fit(st: &State, room: f32) -> (bool, usize) {
-    let rows = agenda_rows(st);
+fn fit(st: &State, room: f32, most: usize) -> (bool, usize) {
+    let rows = agenda_rows(st, most);
     if st.month {
         let w = weeks(st, true);
         if let Some(n) = (1..=rows).rev().find(|n| calendar_height(w, *n) <= room + 0.5) {
@@ -60,12 +72,20 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if h.timer {
         y += 52.0 + 10.0;
     }
+    if two(st, ctx) {
+        // 왼쪽은 목록이 남는 높이를 다 쓰고, 오른쪽은 달 전체와 그날 일정
+        let most = ctx.h - 24.0;
+        let top = PAD + 50.0 + 12.0;
+        let left = y + 36.0 + 10.0 + TALL;
+        let right = top + calendar_height(weeks(st, st.month), agenda_rows(st, MANY));
+        return (WIDE, (left.max(right) + PAD - 4.0).min(most));
+    }
     if tab(st).is_some() {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
     let most = ctx.h - 24.0;
     if h.calendar {
-        let (month, rows) = fit(st, most - y - (PAD - 4.0));
+        let (month, rows) = fit(st, most - y - (PAD - 4.0), FEW);
         y += calendar_height(weeks(st, month), rows) + PAD - 4.0;
     }
     (W, y.min(most))
@@ -93,6 +113,15 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
+    // 넓으면 두 단: 왼쪽 단에 음악·타이머·목록, 오른쪽 단에 캘린더
+    let wide = a.w > W;
+    let side = if wide {
+        let l = a.cut_left(COL);
+        a.cut_left(GAP);
+        std::mem::replace(&mut a, l)
+    } else {
+        a
+    };
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
@@ -115,7 +144,7 @@ pub fn draw(ui: &mut Ui) {
             .collect();
         ui.segments(a.cut_top(36.0), &items);
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
+        let mut list = if wide { a } else { a.cut_top(LIST) };
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
@@ -139,7 +168,11 @@ pub fn draw(ui: &mut Ui) {
         }
     }
     if h.calendar {
-        calendar(ui, a);
+        if wide {
+            calendar(ui, side, MANY);
+        } else {
+            calendar(ui, a, FEW);
+        }
     }
 }
 
@@ -381,9 +414,9 @@ pub fn body(ui: &mut Ui) {
     }
 }
 
-fn calendar(ui: &mut Ui, mut a: Rect) {
+fn calendar(ui: &mut Ui, mut a: Rect, most: usize) {
     let (st, c) = (ui.st, ui.c);
-    let (whole, shown) = fit(st, a.h + 4.0);
+    let (whole, slots) = fit(st, a.h + 4.0, most);
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
@@ -435,7 +468,11 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     if list.is_empty() {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
     }
-    for (i, (start, end, title, place, own)) in list.iter().take(shown).enumerate() {
+    // 다 들어가지 않으면 마지막 줄을 넘김 줄로 써서 나눠 보임
+    let paged = list.len() > slots && slots >= 2;
+    let shown = if paged { slots - 1 } else { slots };
+    let from = if paged { (st.agenda_from / shown * shown).min((list.len() - 1) / shown * shown) } else { 0 };
+    for (i, (start, end, title, place, own)) in list.iter().skip(from).take(shown).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
         ui.p.fill(r, 11.0, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
@@ -447,7 +484,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }
-        if i + 1 == shown && list.len() > shown {
+        if !paged && i + 1 == shown && list.len() > shown {
             ui.right(&format!("+{}", list.len() - shown), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
         }
         let w = ui.p.measure(title, 13.0, 400).min(r.w);
@@ -455,6 +492,20 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         if !place.is_empty() && r.w - w > 60.0 {
             ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 12.0, 400, c.faint);
         }
+    }
+    if paged {
+        let to = (from + shown).min(list.len());
+        // 마지막 쪽이 덜 차도 넘김 줄은 제자리
+        a.cut_top((shown - (to - from)) as f32 * 40.0);
+        let mut r = a.cut_top(40.0).inset(0.0, 2.0);
+        let (prev, next) = (r.cut_left(36.0).center(30.0, 30.0), r.cut_right(36.0).center(30.0, 30.0));
+        if from > 0 {
+            ui.icon_button(prev, g::LEFT, tr("Earlier"), Act::AgendaFrom(from - shown));
+        }
+        if to < list.len() {
+            ui.icon_button(next, g::RIGHT, tr("Later"), Act::AgendaFrom(from + shown));
+        }
+        ui.center(&format!("{}–{} / {}", from + 1, to, list.len()), r, 12.5, 600, c.dim);
     }
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };

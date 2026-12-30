@@ -256,6 +256,11 @@ impl App {
 
             Act::Day(d) => {
                 self.st.day = d;
+                self.st.agenda_from = 0;
+                self.dirty |= topic::VIEW;
+            }
+            Act::AgendaFrom(n) => {
+                self.st.agenda_from = n;
                 self.dirty |= topic::VIEW;
             }
             Act::Month => {

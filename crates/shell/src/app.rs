@@ -1938,8 +1938,8 @@ impl App {
         if ids.is_empty() || !self.st.cfg.stella.notify || !self.st.cfg.alerts.in_pill || self.quiet() {
             return;
         }
-        let first = &self.st.cfg.stella.first;
-        let Some(m) = self.st.cfg.stella.members().into_iter().filter(|m| ids.contains(&m.id)).min_by_key(|m| m.id != *first) else { return };
+        let fav = self.st.cfg.stella.favourites();
+        let Some(m) = self.st.cfg.stella.members().into_iter().filter(|m| ids.contains(&m.id)).min_by_key(|m| fav.iter().position(|f| *f == m.id).unwrap_or(usize::MAX)) else { return };
         let title = self.st.lives.get(&m.id).map_or(String::new(), |l| l.title.clone());
         self.say(&tr("{} is on air").replace("{}", m.shown(smooth_core::i18n::language_code())), &title);
         if let Some(t) = &mut self.st.toast {

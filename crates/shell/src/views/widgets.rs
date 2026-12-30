@@ -415,7 +415,9 @@ pub fn lives_body(ui: &mut Ui) {
     let mut a = ui.p.area();
     let all = st.cfg.stella.members();
     let lives = if st.cfg.stella.live { st.lives.clone() } else { Default::default() };
-    for m in smooth_core::stella::listed(&all, &lives, &st.cfg.stella.first) {
+    let fav = st.cfg.stella.favourites();
+    let plans = if st.cfg.stella.schedule { st.schedule.clone() } else { Default::default() };
+    for m in smooth_core::stella::listed(&all, &lives, &fav, &plans) {
         let r = a.cut_top(MEMBER);
         let r = rect(r.x, r.y, r.w, r.h - 6.0);
         let live = lives.get(&m.id).filter(|l| l.open);
@@ -425,9 +427,18 @@ pub fn lives_body(ui: &mut Ui) {
             Some(_) => tr("On air").to_string(),
             None => super::bar::plan(st, &m.id),
         };
+        let resting = live.is_none() && smooth_core::stella::resting(plans.get(&m.id));
         ui.card(r);
         ui.spot(r, &who, 16.0, Act::Url(m.page(live.is_some()))).detail = sub.clone();
         let mut q = r.inset(11.0, 0.0);
+        // 즐겨찾기: 방송 중이면 스텔라버블에 먼저 나옴
+        let on = fav.contains(&m.id);
+        let star = q.cut_right(30.0).center(28.0, 28.0);
+        let id = m.id.clone();
+        ui.p.icon(if on { g::STAR_FULL } else { g::STAR }, star, 15.0, if on { c.accent } else { c.faint });
+        let s = ui.spot(star, &format!("{}: {who}", tr("Favourite")), 14.0, Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.stella.favour(&id))));
+        s.role = Role::Toggle(on);
+        q.cut_right(4.0);
         let pic = q.cut_left(36.0).center(36.0, 36.0);
         face(ui, m, pic);
         if live.is_some() {
@@ -441,7 +452,7 @@ pub fn lives_body(ui: &mut Ui) {
             ui.p.icon(g::PEOPLE, q.cut_right(18.0), 12.0, c.faint);
             q.cut_right(6.0);
         }
-        ui.text(&who, rect(q.x, r.y + 8.0, q.w, 18.0), 13.5, 600, c.text);
+        ui.text(&who, rect(q.x, r.y + 8.0, q.w, 18.0), 13.5, 600, if resting { c.dim } else { c.text });
         ui.text(&sub, rect(q.x, r.y + 27.0, q.w, 16.0), 11.5, 400, if live.is_some() { c.dim } else { c.faint });
     }
 }
