@@ -32,8 +32,11 @@ MinVersion=10.0.22000
 SetupIconFile=..\crates\shell\res\stelladesk.ico
 ; 화면은 아래 Code 구역에서 직접 그림. 기본 마법사 화면은 그 아래에 가려 두고, 오류가 났을 때만 보임
 DisableWelcomePage=no
-; 언어는 묻지 않고 Windows의 표시 언어를 따름
-ShowLanguageDialog=no
+; 시작할 때 언어를 고름
+ShowLanguageDialog=yes
+; 실행 중인 StellaDesk는 묻지 않고 닫음. 물어보는 화면이 뜨면 설치가 거기서 멈춘 것처럼 보임
+CloseApplications=force
+RestartApplications=no
 WizardResizable=no
 WizardSmallImageFile=art\small.bmp
 ; 어두운 스타일은 쓰지 않음: 스타일이 글자 색을 덮어써서 단추 글자가 안 보이게 됨
@@ -105,10 +108,31 @@ const
   FAINT_COLOUR = $807A7E;
   INK_COLOUR = $1F1D21;
 
+  WM_SYSCOMMAND = $0112;
+  SC_DRAG = $F012;
+  // DWMWA_WINDOW_CORNER_PREFERENCE 와 DWMWCP_ROUND
+  CORNERS = 33;
+  ROUNDED = 2;
+
 var
   Stage: TPanel;
   Go, Track, Fill: TBitmapImage;
   GoText, Line, Note, Later: TLabel;
+
+function ReleaseCapture: BOOL; external 'ReleaseCapture@user32.dll stdcall';
+function DwmSetWindowAttribute(Wnd: HWND; Attr: Integer; var Value: Integer; Size: Integer): Integer; external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
+
+// 제목 표시줄이 없으므로 화면의 빈 곳을 잡고 창을 옮김
+procedure Grab(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  ReleaseCapture;
+  SendMessage(WizardForm.Handle, WM_SYSCOMMAND, SC_DRAG, 0);
+end;
+
+procedure Shut(Sender: TObject);
+begin
+  WizardForm.Close;
+end;
 
 function Art(Name: String): String;
 begin
@@ -156,9 +180,14 @@ end;
 
 procedure InitializeWizard;
 var
-  W, H, S, BW, BH: Integer;
+  W, H, S, BW, BH, Corner: Integer;
   Mark: String;
+  Grip, X: TLabel;
 begin
+  // Windows의 제목 표시줄과 창 틀을 없애고, 모서리만 둥글게 남김
+  WizardForm.BorderStyle := bsNone;
+  Corner := ROUNDED;
+  DwmSetWindowAttribute(WizardForm.Handle, CORNERS, Corner, 4);
   W := WizardForm.ClientWidth;
   H := WizardForm.ClientHeight;
   Stage := TPanel.Create(WizardForm);
@@ -178,6 +207,20 @@ begin
     Mark := 'mark.bmp';
   Picture(Mark, (W - ScaleX(300)) div 2, ScaleY(40), ScaleX(300), ScaleY(170));
   Words(CustomMessage('About'), ScaleY(218), 10, DIM_COLOUR, False);
+
+  // 창을 옮기는 손잡이: 화면 전체. 이 뒤에 만드는 단추와 글자는 그 위에 놓임
+  Grip := TLabel.Create(Stage);
+  Grip.Parent := Stage;
+  Grip.AutoSize := False;
+  Grip.Transparent := True;
+  Grip.Caption := '';
+  Grip.SetBounds(0, 0, W, H);
+  Grip.OnMouseDown := @Grab;
+  // 닫기
+  X := Words('×', ScaleY(6), 15, DIM_COLOUR, False);
+  X.SetBounds(W - ScaleX(44), ScaleY(6), ScaleX(36), ScaleY(32));
+  X.Cursor := crHand;
+  X.OnClick := @Shut;
 
   // 단추: 그림 위에 글자. 둘 다 눌림
   BW := ScaleX(220);
@@ -210,7 +253,8 @@ procedure CurPageChanged(CurPageID: Integer);
 var
   Working, Done: Boolean;
 begin
-  Working := (CurPageID = wpPreparing) or (CurPageID = wpInstalling);
+  // 준비 화면은 가리지 않음: 그 화면이 뜨면 사용자가 골라야 할 것이 있다는 뜻
+  Working := CurPageID = wpInstalling;
   Done := CurPageID = wpFinished;
   // 그 밖의 화면은 기본 모양으로 보여 줌: 무엇이 잘못됐는지 읽을 수 있어야 함
   Stage.Visible := (CurPageID = wpWelcome) or Working or Done;
