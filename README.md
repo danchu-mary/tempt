@@ -8,14 +8,14 @@ Smooth 소스코드 기반 스텔라이브(StelLive) 팬을 위한 Windows 11 �
 
 > [!TIP]
 > 실제 윈도우에서 오래 실행해보지 않았으며, 일부 문제가 발생할 수 있습니다.
-> 사용에 대한 책임은 사용자에게 있으며, 오류 발생 시 [이슈 탭](https://github.com/tabiluv/stella_desk/issues) 또는 [contact@stellarium](mailto:contact@stellarium.kr)로 제보하여 주십시오.
+> 사용에 대한 책임은 사용자에게 있으며, 오류 또는 문제 발생 시 [이슈 탭](https://github.com/tabiluv/stella_desk/issues) 또는 [contact@stellarium](mailto:contact@stellarium.kr)로 제보하여 주십시오.
 
 ## 오픈소스 이용 고지 : Smooth
 
 StellaDesk는 [Smooth](https://github.com/fursonek/smooth) 0.6.0(커밋 `f8599a8`, 2026-12-28)을 스텔라이브 용으로 수정한 버전입니다.
 내부 디자인 및 디자인 가이드라인은 Smooth 및 Smooth 제작자의 소유이며, 그 설명은 [Smooth의 README](https://github.com/fursonek/smooth#readme)와
 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
-무엇을 바꿨는지는 [NOTICE.md](NOTICE.md)에 적어 두었습니다.
+무엇을 변경하였는지에 대해서는 [NOTICE.md](NOTICE.md)에 적어 두었습니다.
 
 ## 받기
 
@@ -76,7 +76,8 @@ API 변경 시 방송이나 일정 표시가 멈출 수 있습니다.
 
 ## 라이선스
 
-StellaDesk는 [GNU GPL 버전 3](LICENSE)으로 배포하는 자유 소프트웨어입니다. Smooth가 GPL-3.0이므로 StellaDesk도 같은 라이선스를 따릅니다.
+StellaDesk는 [GNU GPL 버전 3](LICENSE)으로 배포하는 자유 소프트웨어입니다. 
+원본인 Smooth가 GPL-3.0 라이선스로 배포되었으므로, StellaDesk도 같은 라이선스로 배포됩니다.
 `crates/motion`, `crates/shapes`, `crates/compose`는 원본 그대로 MIT 또는 Apache-2.0입니다. 원저작자와 변경 내용은 [NOTICE.md](NOTICE.md)에 있습니다.
 
 이 라이선스는 코드에만 적용됩니다. 스텔라의 이름·로고·캐릭터에 대한 권리는 스텔라이브 및 각 권리자에게 있으며, 프로그램에 들어 있는 로고 14개도 이 라이선스로 허락되는 것이 아닙니다.

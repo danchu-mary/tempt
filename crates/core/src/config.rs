@@ -186,10 +186,10 @@ impl Stella {
     pub fn member(&self, id: &str) -> Option<crate::stella::Member> {
         self.members().into_iter().find(|m| m.id == id)
     }
-    /// 먼저 보일 멤버: 맨 앞에 고른 멤버, 그다음 즐겨찾기
+    /// 먼저 보일 멤버: 따로 고른 멤버, 시작 버튼 로고의 멤버, 그다음 즐겨찾기
     pub fn favourites(&self) -> Vec<String> {
         let mut v: Vec<String> = vec![];
-        for id in std::iter::once(&self.first).chain(&self.favourites) {
+        for id in [&self.first, &self.logo].into_iter().chain(&self.favourites) {
             if !id.is_empty() && !v.contains(id) {
                 v.push(id.clone());
             }

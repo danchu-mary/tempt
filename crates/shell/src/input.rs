@@ -622,6 +622,13 @@ impl App {
             }
             return;
         }
+        // 그날 일정 목록은 목록 밖에서 따로 내림
+        let limit = self.screens[n].surface(slot).and_then(|f| f.local(x, y).and_then(|(lx, ly)| f.page.wheel_limit(lx, ly)));
+        if let Some(limit) = limit {
+            self.st.agenda_scroll = (self.st.agenda_scroll.min(limit) - delta as f32 / 120.0 * NOTCH).clamp(0.0, limit);
+            self.dirty |= topic::VIEW;
+            return;
+        }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)

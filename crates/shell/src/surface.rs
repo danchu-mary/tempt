@@ -642,6 +642,10 @@ impl Page {
         self.wave.is_some()
     }
 
+    /// 이 점에서 휠로 내릴 수 있는 길이
+    pub fn wheel_limit(&self, x: f32, y: f32) -> Option<f32> {
+        self.out.wheel.filter(|w| w.0.contains(x, y)).map(|w| w.1)
+    }
     /// What is at a point of the page. Later spots lie on top of earlier ones.
     pub fn hit(&self, x: f32, y: f32) -> Option<Place> {
         if let Some(b) = self.body.as_ref().filter(|b| b.area.contains(x, y)) {

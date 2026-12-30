@@ -305,6 +305,18 @@ fn timer(ui: &mut Ui, r: Rect) {
     ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
 }
 
+/// 알림이 나가는 시간과 빈 곳이 메워지는 시간(초)
+const OUT: f32 = 0.18;
+const CLOSE: f32 = 0.16;
+/// 지워지는 움직임 전체의 길이: 하나를 지울 때는 빈 곳이 메워질 때까지
+pub fn leave_time(one: bool) -> f32 {
+    if one {
+        OUT + CLOSE
+    } else {
+        OUT
+    }
+}
+
 fn rows(st: &State, t: Tab) -> usize {
     match t {
         Tab::Stash => st.stash.items.len(),
@@ -385,8 +397,21 @@ pub fn body(ui: &mut Ui) {
         }
         Tab::Notes => {
             // Windows 알림 센터처럼: 카드마다 위에 앱과 시각, 아래에 제목과 내용
+            // 지워지는 알림은 오른쪽으로 나가고, 아래 알림이 올라와 빈 곳을 메움
+            let leaving = st.leaving.map(|(id, since)| (id, since.elapsed().as_secs_f32()));
+            let ease = |t: f32| {
+                let t = t.clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            };
+            let mut up = 0.0;
             for n in &st.notes {
-                let card = a.cut_top(h).inset(0.0, 3.0);
+                let mut card = a.cut_top(h).inset(0.0, 3.0).offset(0.0, -up);
+                if let Some((_, t)) = leaving.filter(|(id, _)| id.is_none_or(|i| i == n.id)) {
+                    card = card.offset(ease(t / OUT) * (card.w + 24.0), 0.0);
+                    if leaving.is_some_and(|l| l.0.is_some()) {
+                        up += ease((t - OUT) / CLOSE) * h;
+                    }
+                }
                 ui.p.fill(card, 10.0, c.card);
                 ui.spot(card, &format!("{}: {}. {}", n.app, n.title, n.body), 10.0, Act::NoteOpen(n.id));
                 let mut r = card.inset(12.0, 0.0);
@@ -409,7 +434,7 @@ pub fn body(ui: &mut Ui) {
                 let body = n.body.replace('\n', " ");
                 ui.p.text(&body, rect(r.x, card.y + 48.0, r.w, 30.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            ui.button(a.center(170.0, 28.0).offset(0.0, -up), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
     }
 }
@@ -468,12 +493,20 @@ fn calendar(ui: &mut Ui, mut a: Rect, most: usize) {
     if list.is_empty() {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
     }
-    // 다 들어가지 않으면 마지막 줄을 넘김 줄로 써서 나눠 보임
-    let paged = list.len() > slots && slots >= 2;
-    let shown = if paged { slots - 1 } else { slots };
-    let from = if paged { (st.agenda_from / shown * shown).min((list.len() - 1) / shown * shown) } else { 0 };
-    for (i, (start, end, title, place, own)) in list.iter().skip(from).take(shown).enumerate() {
-        let mut r = a.cut_top(40.0).inset(0.0, 2.0);
+    // 다 들어가지 않으면 휠로 내려 봄
+    let view = a.cut_top(if list.is_empty() { 0.0 } else { slots as f32 * 40.0 });
+    let limit = (list.len() as f32 * 40.0 - view.h).max(0.0);
+    let scroll = st.agenda_scroll.clamp(0.0, limit);
+    ui.p.clip(view);
+    for (i, (start, end, title, place, own)) in list.iter().enumerate() {
+        let slot = rect(view.x, view.y + i as f32 * 40.0 - scroll, view.w, 40.0);
+        if slot.bottom() <= view.y || slot.y >= view.bottom() {
+            continue;
+        }
+        let mut r = slot.inset(0.0, 2.0);
+        if limit > 0.0 {
+            r.cut_right(8.0);
+        }
         ui.p.fill(r, 11.0, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
@@ -482,10 +515,11 @@ fn calendar(ui: &mut Ui, mut a: Rect, most: usize) {
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
         if let Some(k) = own {
-            ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
-        }
-        if !paged && i + 1 == shown && list.len() > shown {
-            ui.right(&format!("+{}", list.len() - shown), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
+            let b = r.cut_right(32.0).center(26.0, 26.0);
+            // 잘려 보이는 줄의 단추는 누를 수 없음
+            if b.y >= view.y && b.bottom() <= view.bottom() {
+                ui.icon_button(b, g::CLOSE, tr("Delete"), Act::EventDelete(*k));
+            }
         }
         let w = ui.p.measure(title, 13.0, 400).min(r.w);
         ui.text(title, r, 13.0, 400, if past { c.dim } else { c.text });
@@ -493,19 +527,12 @@ fn calendar(ui: &mut Ui, mut a: Rect, most: usize) {
             ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 12.0, 400, c.faint);
         }
     }
-    if paged {
-        let to = (from + shown).min(list.len());
-        // 마지막 쪽이 덜 차도 넘김 줄은 제자리
-        a.cut_top((shown - (to - from)) as f32 * 40.0);
-        let mut r = a.cut_top(40.0).inset(0.0, 2.0);
-        let (prev, next) = (r.cut_left(36.0).center(30.0, 30.0), r.cut_right(36.0).center(30.0, 30.0));
-        if from > 0 {
-            ui.icon_button(prev, g::LEFT, tr("Earlier"), Act::AgendaFrom(from - shown));
-        }
-        if to < list.len() {
-            ui.icon_button(next, g::RIGHT, tr("Later"), Act::AgendaFrom(from + shown));
-        }
-        ui.center(&format!("{}–{} / {}", from + 1, to, list.len()), r, 12.5, 600, c.dim);
+    ui.p.unclip();
+    if limit > 0.0 {
+        let track = rect(view.right() - 3.0, view.y + 2.0, 3.0, view.h - 4.0);
+        let len = (track.h * view.h / (view.h + limit)).max(24.0);
+        ui.p.fill(rect(track.x, track.y + (track.h - len) * scroll / limit, 3.0, len), 1.5, c.faint);
+        ui.out.wheel = Some((view, limit));
     }
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };

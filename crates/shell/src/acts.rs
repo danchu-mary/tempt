@@ -238,13 +238,10 @@ impl App {
                     _ => {}
                 }
             }
+            Act::NoteDismiss(id) if self.leaves() && self.st.notes.iter().any(|n| n.id == id) => self.note_leaves(Some(id)),
             Act::NoteDismiss(id) => self.dismiss(id),
-            Act::NotesClear => {
-                self.to.notes(notify::Cmd::Clear);
-                self.st.notes.clear();
-                self.st.toast = None;
-                self.dirty |= topic::NOTES;
-            }
+            Act::NotesClear if self.leaves() && !self.st.notes.is_empty() => self.note_leaves(None),
+            Act::NotesClear => self.clear_notes(),
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
                     if self.copy(&c.digits) {
@@ -256,11 +253,7 @@ impl App {
 
             Act::Day(d) => {
                 self.st.day = d;
-                self.st.agenda_from = 0;
-                self.dirty |= topic::VIEW;
-            }
-            Act::AgendaFrom(n) => {
-                self.st.agenda_from = n;
+                self.st.agenda_scroll = 0.0;
                 self.dirty |= topic::VIEW;
             }
             Act::Month => {
@@ -508,6 +501,38 @@ impl App {
         self.dirty |= topic::TIMER;
         if self.panel() == Some(&What::Start) {
             self.close(true);
+        }
+    }
+    fn clear_notes(&mut self) {
+        self.to.notes(notify::Cmd::Clear);
+        self.st.notes.clear();
+        self.st.toast = None;
+        self.dirty |= topic::NOTES;
+    }
+    /// 홈 패널이 열려 있으면 알림이 미끄러져 나간 뒤에 지움
+    fn leaves(&self) -> bool {
+        !self.motion.reduced && matches!(self.panel(), Some(What::Home))
+    }
+    fn note_leaves(&mut self, id: Option<u32>) {
+        // 앞서 나가던 것은 바로 끝냄
+        self.note_gone(true);
+        self.st.leaving = Some((id, Instant::now()));
+        self.dirty |= topic::NOTES;
+        self.after(Tick::NoteGone, 16);
+    }
+    /// 나가는 움직임의 한 장면. 다 나갔으면 실제로 지움
+    pub fn note_gone(&mut self, now: bool) {
+        let Some((id, since)) = self.st.leaving else { return };
+        if now || since.elapsed().as_secs_f32() >= crate::views::home::leave_time(id.is_some()) {
+            self.st.leaving = None;
+            self.cancel(Tick::NoteGone);
+            match id {
+                Some(id) => self.dismiss(id),
+                None => self.clear_notes(),
+            }
+        } else {
+            self.dirty |= topic::NOTES;
+            self.after(Tick::NoteGone, 16);
         }
     }
     fn dismiss(&mut self, id: u32) {

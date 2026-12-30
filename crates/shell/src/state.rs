@@ -194,8 +194,6 @@ pub enum Act {
     NotesClear,
     CopyCode,
     Day(Date),
-    /// 그날 일정 목록에서 몇 번째부터 보일지
-    AgendaFrom(usize),
     Month,
     EventDelete(usize),
     Field(Field),
@@ -436,8 +434,10 @@ pub struct State {
     // The interface itself.
     pub tab: Tab,
     pub day: Date,
-    /// 그날 일정 목록의 첫 줄
-    pub agenda_from: usize,
+    /// 그날 일정 목록을 얼마나 내렸는지
+    pub agenda_scroll: f32,
+    /// 지워지는 중인 알림과 시작한 때. 번호가 없으면 전부
+    pub leaving: Option<(Option<u32>, Instant)>,
     pub month: bool,
     /// 홈 패널이 펼쳐지는 섬: 누른 곳(알약 또는 시계)
     pub home_at: Island,
@@ -528,7 +528,8 @@ impl State {
             timer: None,
             tab: Tab::Notes,
             day: Date::of(now),
-            agenda_from: 0,
+            agenda_scroll: 0.0,
+            leaving: None,
             month: true,
             home_at: Island::Pill,
             drafts: Default::default(),
@@ -717,7 +718,10 @@ impl State {
             .map(|e| (if e.all_day { a } else { e.start }, if e.all_day { b } else { e.end }, e.title.clone(), e.place.clone(), None))
             .collect();
         v.extend(self.own.iter().enumerate().filter(|(_, e)| e.start >= a && e.start < b).map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), Some(i))));
-        v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
+        // 같은 시각이면 시작 버튼 로고의 멤버와 즐겨찾기가 먼저
+        let fav = self.cfg.stella.favourites();
+        let rank = |title: &str| self.stella_events.iter().find(|(_, e)| e.title == title).and_then(|(id, _)| fav.iter().position(|f| f == id)).unwrap_or(usize::MAX);
+        v.sort_by(|a, b| a.0.cmp(&b.0).then(rank(&a.2).cmp(&rank(&b.2))).then(a.2.cmp(&b.2)));
         v
     }
     pub fn unread(&self) -> usize {
@@ -775,6 +779,10 @@ mod tests {
         st.cfg.stella.favour("tabi");
         assert_eq!(st.pill(), Pill::Live("rin".into()));
         st.cfg.stella.first = "tabi".into();
+        assert_eq!(st.pill(), Pill::Live("tabi".into()));
+        // 시작 버튼 로고의 멤버도 먼저
+        st.cfg.stella.first.clear();
+        st.cfg.stella.logo = "tabi".into();
         assert_eq!(st.pill(), Pill::Live("tabi".into()));
         // 음악 우선 여부는 설정에 따름
         st.track = Some(os::media::Track {

@@ -71,6 +71,8 @@ pub enum Tick {
     Stella,
     /// 오늘 일정 확인
     Plans,
+    /// 알림이 지워지는 움직임
+    NoteGone,
     Agents,
     /// Is there a new version?
     Update,
@@ -712,6 +714,7 @@ impl App {
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
+            Tick::NoteGone => self.note_gone(false),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
