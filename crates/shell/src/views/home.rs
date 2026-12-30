@@ -48,8 +48,10 @@ const WEEK: f32 = 42.0;
 fn agenda_rows(st: &State, most: usize) -> usize {
     st.agenda(st.day).len().clamp(1, most)
 }
+/// 그날 일정 한 줄의 높이
+const SLOT: f32 = 48.0;
 fn calendar_height(weeks: usize, rows: usize) -> f32 {
-    34.0 + 22.0 + weeks as f32 * WEEK + 8.0 + rows as f32 * 40.0 + 8.0 + 40.0
+    34.0 + 22.0 + weeks as f32 * WEEK + 8.0 + rows as f32 * SLOT + 8.0 + 40.0
 }
 /// 주어진 높이에 들어가는 달력: 한 달 전체인지와 일정 줄 수. 모자라면 일정 줄부터 줄이고, 그래도 모자라면 한 주만
 fn fit(st: &State, room: f32, most: usize) -> (bool, usize) {
@@ -546,12 +548,13 @@ fn calendar(ui: &mut Ui, mut a: Rect, most: usize) {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
     }
     // 다 들어가지 않으면 휠로 내려 봄
-    let view = a.cut_top(if list.is_empty() { 0.0 } else { slots as f32 * 40.0 });
-    let limit = (list.len() as f32 * 40.0 - view.h).max(0.0);
+    let members = st.cfg.stella.members();
+    let view = a.cut_top(if list.is_empty() { 0.0 } else { slots as f32 * SLOT });
+    let limit = (list.len() as f32 * SLOT - view.h).max(0.0);
     let scroll = st.agenda_scroll.clamp(0.0, limit);
     ui.p.clip(view);
     for (i, (start, end, title, place, own)) in list.iter().enumerate() {
-        let slot = rect(view.x, view.y + i as f32 * 40.0 - scroll, view.w, 40.0);
+        let slot = rect(view.x, view.y + i as f32 * SLOT - scroll, view.w, SLOT);
         if slot.bottom() <= view.y || slot.y >= view.bottom() {
             continue;
         }
@@ -565,6 +568,20 @@ fn calendar(ui: &mut Ui, mut a: Rect, most: usize) {
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
         let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
+        // 스텔라의 일정: 사진, 그 옆 위에 이름, 아래에 내용
+        let who = st.stella_events.iter().find(|(_, e)| e.title == *title).and_then(|(id, _)| members.iter().find(|m| m.id == *id));
+        if let Some(m) = who {
+            super::bar::face(ui, m, r.cut_left(34.0).center(32.0, 32.0));
+            r.cut_left(10.0);
+            let name = super::bar::name(m);
+            // 제목이 이름으로 시작하면 이름은 한 번만
+            let what = [m.name.as_str(), name.as_str()].iter().find_map(|n| title.strip_prefix(n)).map_or(title.as_str(), |t| t.trim_start_matches([':', ' ', '：']));
+            let col = if past { c.dim } else { c.text };
+            ui.right(&when, r.cut_right(64.0), 12.0, 600, c.dim);
+            ui.text(&name, rect(r.x, r.y + 5.0, r.w, 18.0), 13.0, 600, col);
+            ui.text(what, rect(r.x, r.y + 23.0, r.w, 16.0), 12.0, 400, c.dim);
+            continue;
+        }
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
         if let Some(k) = own {
             let b = r.cut_right(32.0).center(26.0, 26.0);

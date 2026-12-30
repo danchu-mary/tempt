@@ -38,6 +38,8 @@ const HELP: &str = "stelladesk [option]
   --version";
 
 /// How long to wait for Explorer where there is nothing else to do.
+/// 오픈 소스 라이선스: 쓰인 라이브러리 목록과 GPL 전문
+pub const LICENSES: &str = concat!(include_str!("../res/licenses.txt"), include_str!("../../../LICENSE"));
 const PATIENCE: Duration = Duration::from_secs(2);
 
 fn main() {

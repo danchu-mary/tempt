@@ -35,6 +35,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// 일정 목록이 휠을 따라 미끄러짐
+    Glide,
     /// 가사의 다음 장면
     Lyrics,
     /// 잠깐 끊긴 재생이 정말 끝났는지 다시 봄
@@ -727,6 +729,7 @@ impl App {
             Tick::Save => self.save(),
             Tick::NoteGone => self.note_gone(false),
             Tick::Lyrics => self.dirty |= topic::MEDIA,
+            Tick::Glide => self.glide(),
             Tick::Playing => self.show_playing(),
             Tick::Restyle => self.restyle(),
             Tick::Display => self.rebuild(),
@@ -1531,11 +1534,15 @@ impl App {
         let list = self.lister.list();
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+        let by_path = st.pins().iter().filter(|p| p.contains(":\\")).cloned().collect::<Vec<_>>();
+        let paths: Vec<(&str, &str)> = by_path.iter().map(|p| (p.as_str(), p.as_str())).collect();
         let mut owner = HashMap::new();
         for w in &list {
             let own = smooth_core::tasks::own_shortcut(&w.aumid, &st.shortcuts, &apps).map(str::to_string);
             let app = || smooth_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone());
-            let id = own.or_else(app).unwrap_or_else(|| {
+            // 경로로 고정한 프로그램: 스스로 업데이트하는 앱은 고정한 실행 파일과 창을 띄운 실행 파일이 다름
+            let pinned = || smooth_core::tasks::match_app("", &w.exe, &paths).map(|i| paths[i].0.to_string());
+            let id = own.or_else(app).or_else(pinned).unwrap_or_else(|| {
                 // A pinned program that is not in the app list goes by its path.
                 if !w.exe.is_empty() {
                     w.exe.clone()
@@ -1790,6 +1797,12 @@ impl App {
                 screen.vanish(false);
             }
         }
+        // 설정 창은 다른 패널이 열려도 없어지지 않고, 그 패널이 닫히면 돌아옴
+        match &self.shown.panel {
+            _ if in_the_middle(&what) => self.st.parked = None,
+            Some(p) if matches!(p.what, What::Settings(_)) => self.st.parked = Some((p.what.clone(), p.monitor, p.from)),
+            _ => {}
+        }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
@@ -1823,8 +1836,24 @@ impl App {
             }
         }
     }
+    /// 일정 목록을 휠로 정한 곳까지 조금씩 옮김
+    pub fn glide(&mut self) {
+        let st = &mut self.st;
+        let d = st.agenda_to - st.agenda_scroll;
+        if self.motion.reduced || d.abs() < 0.5 {
+            st.agenda_scroll = st.agenda_to;
+        } else {
+            st.agenda_scroll += d * 0.26;
+            self.after(Tick::Glide, 16);
+        }
+        self.dirty |= topic::VIEW;
+    }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
+        // 설정 창을 쓰는 동안에는 가리키기만 해서 뜨는 것이 그 자리를 빼앗지 않음
+        if matches!(self.panel(), Some(What::Settings(_))) {
+            return;
+        }
         self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
@@ -1898,6 +1927,8 @@ impl App {
         if p.what == What::Switcher {
             self.clear_switch();
         }
+        // 비켜 둔 설정 창이 돌아옴. 설정 창 자신을 닫았으면 그걸로 끝
+        let back_to = self.st.parked.take().filter(|_| !in_the_middle(&p.what));
         self.commit_field();
         self.set_field(None);
         self.forget_password();
@@ -1923,6 +1954,10 @@ impl App {
             if let Some(screen) = self.screen(p.monitor) {
                 screen.vanish(true);
             }
+        }
+        if let Some((what, monitor, from)) = back_to {
+            self.prepare(&what);
+            self.shown.panel = Some(Panel { what, monitor, from });
         }
     }
     /// 패널이 닫힌 뒤: 막대에 없는 앱의 아이콘과 미리 보기는 버리고, 다시 필요할 때 읽음

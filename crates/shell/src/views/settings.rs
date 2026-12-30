@@ -238,16 +238,14 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Schedule"));
             l.toggle(tr("Today's schedule"), tr("Shown for members who are not on air. From StelLight"), cfg.stella.schedule, |c| c.stella.schedule ^= true);
             if cfg.stella.schedule {
-                l.section(tr("Members in the calendar"));
-                for m in &members {
-                    let id = m.id.clone();
-                    let on = !cfg.stella.hidden.contains(&id);
-                    let f = move |c: &mut Config| match c.stella.hidden.iter().position(|x| *x == id) {
-                        Some(i) => drop(c.stella.hidden.remove(i)),
-                        None => c.stella.hidden.push(id.clone()),
-                    };
-                    l.switch(&super::bar::name(m), "", on, Act::Set(Rc::new(f)));
-                }
+                let shown = members.iter().filter(|m| !cfg.stella.hidden.contains(&m.id)).collect::<Vec<_>>();
+                let label = match shown.len() {
+                    n if n == members.len() => tr("Everyone").to_string(),
+                    0 => tr("Nobody").to_string(),
+                    1 => super::bar::name(shown[0]),
+                    n => tr("{} members").replace("{}", &n.to_string()),
+                };
+                l.select(tr("Members in the calendar"), "", &label, widest, Menu::Calendar);
             }
             l.section(tr("Start button"));
             l.select(tr("Logo on the Start button"), "", &named(&cfg.stella.logo, tr("Default")), widest, Menu::Logo);
@@ -286,6 +284,7 @@ fn rows(l: &mut List, p: Page) {
             }
             accent(l);
             l.toggle(tr("Gradient"), tr("The glass is coloured with the accent on one side and fades towards the other"), cfg.look.gradient, |c| c.look.gradient ^= true);
+            l.toggle(tr("Glow along the edge"), tr("The empty room between the islands is filled with the accent, fading into the screen"), cfg.look.backdrop, |c| c.look.backdrop ^= true);
             let font = if cfg.look.font.is_empty() { tr("System font") } else { &cfg.look.font };
             l.select(tr("Typeface"), "", font, 170.0, Menu::Font);
             l.section(tr("Motion"));
@@ -341,10 +340,6 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
-            for id in &cfg.bar.hidden_apps {
-                let k = id.clone();
-                l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
-            }
         }
         Page::Home => {
             l.section(tr("Music and videos"));
@@ -473,6 +468,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.note(tr("Built on Smooth. A fan project, not connected with StelLive or NAVER."));
+            l.button(tr("Open source licences"), tr("The licence of StellaDesk and of everything it is built with"), tr("Show"), Act::Licenses);
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }

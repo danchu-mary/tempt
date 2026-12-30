@@ -30,20 +30,14 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 SetupIconFile=..\crates\shell\res\stelladesk.ico
-; 첫 화면과 끝 화면에 로고 그림을 보여 줌
+; 화면은 아래 Code 구역에서 직접 그림. 기본 마법사 화면은 그 아래에 가려 두고, 오류가 났을 때만 보임
 DisableWelcomePage=no
-; 그림은 installer\art.py 가 로고에서 만듦. 배율마다 한 장씩
-WizardImageFile=art\side-100.bmp,art\side-150.bmp,art\side-200.bmp
-#if Ver >= 0x06060000
-; Windows의 밝게·어둡게를 따르고, 작은 로고는 바탕이 비침
-WizardStyle=modern dynamic
-WizardSmallImageFile=art\small-100.png,art\small-150.png,art\small-200.png
-WizardSmallImageFileDynamicDark=art\small-100.png,art\small-150.png,art\small-200.png
-WizardImageFileDynamicDark=art\side-100.bmp,art\side-150.bmp,art\side-200.bmp
-#else
+; 언어는 묻지 않고 Windows의 표시 언어를 따름
+ShowLanguageDialog=no
+WizardResizable=no
+WizardSmallImageFile=art\small.bmp
+; 어두운 스타일은 쓰지 않음: 스타일이 글자 색을 덮어써서 단추 글자가 안 보이게 됨
 WizardStyle=modern
-WizardSmallImageFile=art\small-100.bmp,art\small-150.bmp,art\small-200.bmp
-#endif
 Compression=lzma2
 SolidCompression=yes
 OutputDir=..\target\release
@@ -61,30 +55,40 @@ Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 [CustomMessages]
 en.Registering=Adding the shortcut...
 en.Launch=Start StellaDesk
-en.Hello=Welcome to StellaDesk
-en.About=A taskbar for Windows 11 in the colours of your Stella.%n%nIt installs for you alone, and needs no administrator rights. If StellaDesk is running it closes for a moment and comes back.%n%nPress Install to begin.
+en.About=A taskbar for Windows 11 in the colours of your Stella
+en.Install=Install
+en.Quiet=Installs for you alone. No administrator rights needed.
+en.Working=Installing...
 en.Done=StellaDesk is ready
+en.Later=Close
+en.Fan=A fan project, not connected with StelLive or its members.
 #if FileExists(CompilerPath + "Languages\Korean.isl")
 ko.Registering=바로 가기를 만드는 중입니다...
 ko.Launch=StellaDesk 시작하기
-ko.Hello=StellaDesk에 오신 것을 환영합니다
-ko.About=좋아하는 스텔라의 색으로 꾸미는 Windows 11 작업 표시줄입니다.%n%n현재 사용자에게만 설치하며 관리자 권한이 필요하지 않습니다. StellaDesk가 실행 중이면 잠시 닫았다가 다시 엽니다.%n%n[설치]를 누르면 시작합니다.
+ko.About=좋아하는 스텔라의 색으로 꾸미는 Windows 11 작업 표시줄
+ko.Install=설치
+ko.Quiet=현재 사용자에게만 설치하며 관리자 권한이 필요하지 않습니다.
+ko.Working=설치하는 중입니다...
 ko.Done=StellaDesk를 쓸 준비가 되었습니다
+ko.Later=닫기
+ko.Fan=팬이 만든 비공식 프로그램이며, 스텔라이브 및 소속 스텔라와 무관합니다.
 #endif
 #if FileExists(CompilerPath + "Languages\Japanese.isl")
 ja.Registering=ショートカットを作成しています...
 ja.Launch=StellaDesk を起動
-ja.Hello=StellaDesk へようこそ
-ja.About=好きなステラの色で彩る Windows 11 のタスクバーです。%n%n現在のユーザーにだけインストールし、管理者権限は必要ありません。StellaDesk が実行中の場合は、いったん閉じてから開き直します。%n%n[インストール] を押すと始まります。
+ja.About=好きなステラの色で彩る Windows 11 のタスクバー
+ja.Install=インストール
+ja.Quiet=現在のユーザーにだけインストールします。管理者権限は必要ありません。
+ja.Working=インストールしています...
 ja.Done=StellaDesk の準備ができました
+ja.Later=閉じる
+ja.Fan=ファンが作った非公式のプログラムで、ステライブおよび所属ステラとは関係ありません。
 #endif
 
 [Files]
 Source: "..\target\release\stelladesk.exe"; DestDir: "{app}"; Flags: ignoreversion
-#if FileExists(CompilerPath + "Languages\Korean.isl")
-; 한국어로 설치할 때 쓰는 옆 그림. 설치 폴더에는 넣지 않음
-Source: "art\side-ko-*.bmp"; Flags: dontcopy
-#endif
+; 설치 화면의 그림. 설치 폴더에는 넣지 않음
+Source: "art\*.bmp"; Flags: dontcopy
 
 [Run]
 ; 바로 가기, "설치된 앱" 항목, 자동 시작 경로를 프로그램이 직접 등록
@@ -92,43 +96,147 @@ Filename: "{app}\stelladesk.exe"; Parameters: "--install"; StatusMsg: "{cm:Regis
 Filename: "{app}\stelladesk.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// 제목을 스텔라 색으로 크게
-procedure Title(L: TNewStaticText; S: String);
+// 설치 화면: 기본 마법사 화면을 한 장의 판으로 덮고, 그 위에 그림과 글자를 직접 놓음.
+// 판은 환영, 설치 중, 완료 세 화면에서만 보이고, 그 밖의 화면(오류 안내 등)에서는 기본 화면이 나옴.
+// 그림의 크기는 installer\art.py 의 숫자와 같아야 함
+const
+  TEXT_COLOUR = $F8F6F6;
+  DIM_COLOUR = $BAB4B9;
+  FAINT_COLOUR = $807A7E;
+  INK_COLOUR = $1F1D21;
+
+var
+  Stage: TPanel;
+  Go, Track, Fill: TBitmapImage;
+  GoText, Line, Note, Later: TLabel;
+
+function Art(Name: String): String;
 begin
-  L.Caption := S;
-  L.Font.Color := $E2786D;
-  L.Font.Style := [fsBold];
+  ExtractTemporaryFile(Name);
+  Result := ExpandConstant('{tmp}\') + Name;
 end;
 
-// 한국어로 설치하면 이름이 한글로 적힌 그림으로 바꿈
-procedure Korean;
-var
-  Name: String;
+function Picture(Name: String; X, Y, W, H: Integer): TBitmapImage;
 begin
-  if ActiveLanguage <> 'ko' then
-    Exit;
-  if ScaleY(100) <= 100 then
-    Name := 'side-ko-100.bmp'
-  else if ScaleY(100) <= 150 then
-    Name := 'side-ko-150.bmp'
-  else
-    Name := 'side-ko-200.bmp';
-  try
-    ExtractTemporaryFile(Name);
-    WizardForm.WizardBitmapImage.Bitmap.LoadFromFile(ExpandConstant('{tmp}\') + Name);
-    WizardForm.WizardBitmapImage2.Bitmap.LoadFromFile(ExpandConstant('{tmp}\') + Name);
-  except
-    // 못 바꾸면 영어 그림 그대로
-  end;
+  Result := TBitmapImage.Create(Stage);
+  Result.Parent := Stage;
+  Result.Stretch := True;
+  Result.SetBounds(X, Y, W, H);
+  Result.Bitmap.LoadFromFile(Art(Name));
+end;
+
+// 가운데에 맞춘 한 줄
+function Words(S: String; Y, Size: Integer; Colour: TColor; Bold: Boolean): TLabel;
+begin
+  Result := TLabel.Create(Stage);
+  Result.Parent := Stage;
+  Result.AutoSize := False;
+  Result.Transparent := True;
+  Result.Alignment := taCenter;
+  Result.Font.Size := Size;
+  Result.Font.Color := Colour;
+  if Bold then
+    Result.Font.Style := [fsBold];
+  Result.Caption := S;
+  Result.SetBounds(ScaleX(24), Y, Stage.Width - ScaleX(48), ScaleY(Size * 2 + 4));
+end;
+
+procedure Onward(Sender: TObject);
+begin
+  WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
+
+// 끝 화면의 [닫기]: 시작하지 않고 마침
+procedure Leave(Sender: TObject);
+begin
+  if WizardForm.RunList.Items.Count > 0 then
+    WizardForm.RunList.Checked[0] := False;
+  WizardForm.NextButton.OnClick(WizardForm.NextButton);
 end;
 
 procedure InitializeWizard;
+var
+  W, H, S, BW, BH: Integer;
+  Mark: String;
 begin
-  Korean;
-  Title(WizardForm.WelcomeLabel1, CustomMessage('Hello'));
-  WizardForm.WelcomeLabel2.Caption := CustomMessage('About');
-  Title(WizardForm.FinishedHeadingLabel, CustomMessage('Done'));
-  WizardForm.PageNameLabel.Font.Color := $E2786D;
+  W := WizardForm.ClientWidth;
+  H := WizardForm.ClientHeight;
+  Stage := TPanel.Create(WizardForm);
+  Stage.Parent := WizardForm;
+  Stage.BevelOuter := bvNone;
+  Stage.Caption := '';
+  Stage.SetBounds(0, 0, W, H);
+
+  Picture('back.bmp', 0, 0, W, H);
+  // 오른쪽 아래에 걸치는 큰 별
+  S := ScaleX(280);
+  Picture('star.bmp', W - S * 64 div 100, H - S * 60 div 100, S, S);
+  // 로고와 이름. 한국어로 설치하면 이름이 한글
+  if ActiveLanguage = 'ko' then
+    Mark := 'mark-ko.bmp'
+  else
+    Mark := 'mark.bmp';
+  Picture(Mark, (W - ScaleX(300)) div 2, ScaleY(40), ScaleX(300), ScaleY(170));
+  Words(CustomMessage('About'), ScaleY(218), 10, DIM_COLOUR, False);
+
+  // 단추: 그림 위에 글자. 둘 다 눌림
+  BW := ScaleX(220);
+  BH := ScaleY(46);
+  Go := Picture('button.bmp', (W - BW) div 2, H - ScaleY(126), BW, BH);
+  Go.Cursor := crHand;
+  Go.OnClick := @Onward;
+  GoText := Words(CustomMessage('Install'), Go.Top + ScaleY(11), 11, INK_COLOUR, True);
+  GoText.SetBounds(Go.Left, Go.Top + ScaleY(11), BW, BH - ScaleY(11));
+  GoText.Cursor := crHand;
+  GoText.OnClick := @Onward;
+
+  // 설치 중: 가는 진행 막대
+  Track := Picture('track.bmp', (W - ScaleX(300)) div 2, H - ScaleY(104), ScaleX(300), ScaleY(4));
+  Fill := Picture('fill.bmp', Track.Left, Track.Top, 0, Track.Height);
+  Line := Words('', H - ScaleY(150), 11, TEXT_COLOUR, True);
+  Note := Words(CustomMessage('Quiet'), H - ScaleY(70), 8, FAINT_COLOUR, False);
+  Later := Words(CustomMessage('Later'), H - ScaleY(70), 9, DIM_COLOUR, False);
+  Later.Cursor := crHand;
+  Later.OnClick := @Leave;
+  Words(CustomMessage('Fan'), H - ScaleY(28), 7, FAINT_COLOUR, False);
+
+  Track.Visible := False;
+  Fill.Visible := False;
+  Later.Visible := False;
+  Stage.BringToFront;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Working, Done: Boolean;
+begin
+  Working := (CurPageID = wpPreparing) or (CurPageID = wpInstalling);
+  Done := CurPageID = wpFinished;
+  // 그 밖의 화면은 기본 모양으로 보여 줌: 무엇이 잘못됐는지 읽을 수 있어야 함
+  Stage.Visible := (CurPageID = wpWelcome) or Working or Done;
+  Go.Visible := not Working;
+  GoText.Visible := not Working;
+  Track.Visible := Working;
+  Fill.Visible := Working;
+  Note.Visible := CurPageID = wpWelcome;
+  Later.Visible := Done;
+  if Working then
+    Line.Caption := CustomMessage('Working')
+  else if Done then
+  begin
+    Line.Caption := CustomMessage('Done');
+    GoText.Caption := CustomMessage('Launch');
+  end
+  else
+    Line.Caption := '';
+  if Stage.Visible then
+    Stage.BringToFront;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    Fill.Width := Track.Width * CurProgress div MaxProgress;
 end;
 
 // 이미 실행 중이면 끝내고 Windows 작업 표시줄을 되돌린 뒤 파일을 바꿈

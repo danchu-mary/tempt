@@ -261,6 +261,8 @@ pub struct Look {
     pub album_colour: bool,
     /// 섬의 배경이 강조색에서 옅어지는 그라데이션
     pub gradient: bool,
+    /// 섬 사이 빈 곳: 화면 가장자리를 따라 강조색이 옅게 깔림
+    pub backdrop: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -284,6 +286,8 @@ pub struct Bar {
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
+    /// 예전 설정 파일을 읽기 위해서만 남음
+    #[serde(skip_serializing)]
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
@@ -425,6 +429,7 @@ impl Default for Look {
             marquee: true,
             album_colour: true,
             gradient: true,
+            backdrop: true,
         }
     }
 }
@@ -545,6 +550,8 @@ impl Config {
         }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
+        // 막대에서 앱을 가리는 기능은 없앴음. 예전에 가린 앱은 다시 나옴
+        self.bar.hidden_apps.clear();
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);

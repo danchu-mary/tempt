@@ -204,7 +204,11 @@ impl Motion {
     }
     /// 가장자리 너머로 내려가며 흐려지는 시간
     pub fn depart(&self) -> Duration {
-        self.time(280.0)
+        self.time(340.0)
+    }
+    /// 가장자리 너머로 돌아감. 나올 때처럼 포인터 가까운 쪽이 가장 크게 흔들림
+    pub fn submerge(&self, near: f32) -> Option<Spring> {
+        self.spring(17.0 + 3.0 * near, 0.82 - 0.2 * near)
     }
     /// 메뉴와 드롭다운이 펼쳐지는 시간
     pub fn unfold(&self) -> Duration {

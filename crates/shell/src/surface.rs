@@ -355,6 +355,11 @@ impl Page {
                     if swap {
                         b.scroll = 0.0;
                         fade(&b.clip, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                        // 옮겨 간 탭 쪽에서 미끄러져 들어옴
+                        if matches!(w, What::Home) && cx.motion.panel().is_some() {
+                            glide(&b.scroller, cx.st.swipe * 44.0 * k, 0.0, None)?;
+                            glide(&b.scroller, 0.0, 0.0, cx.motion.panel())?;
+                        }
                         if let Some(old) = was {
                             self.retire(cx, old)?;
                         }

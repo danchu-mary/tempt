@@ -34,7 +34,9 @@ impl App {
     }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
-        if at.slot == Slot::Menu {
+        // 여럿을 고르는 메뉴는 열어 둠
+        let many = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Calendar));
+        if at.slot == Slot::Menu && !many {
             self.close_menu();
         }
         match a {
@@ -105,7 +107,6 @@ impl App {
                     jobs::uninstall(&self.link, a);
                 }
             }
-            Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
             Act::EditTexts => {
                 // 처음이면 들어 있는 문구를 그대로 꺼내 둠
                 let code = smooth_core::i18n::language_code();
@@ -187,6 +188,8 @@ impl App {
 
             Act::Tab(t) => {
                 self.set_field(None);
+                let nth = |t: Tab| [Tab::Notes, Tab::Todo, Tab::Stash].iter().position(|x| *x == t).unwrap_or(0);
+                self.st.swipe = if nth(t) >= nth(self.st.tab) { 1.0 } else { -1.0 };
                 self.st.tab = t;
                 self.dirty |= topic::VIEW;
             }
@@ -253,7 +256,7 @@ impl App {
 
             Act::Day(d) => {
                 self.st.day = d;
-                self.st.agenda_scroll = 0.0;
+                (self.st.agenda_scroll, self.st.agenda_to) = (0.0, 0.0);
                 self.dirty |= topic::VIEW;
             }
             Act::Month => {
@@ -420,6 +423,12 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            Act::Licenses => {
+                let file = util::data_dir().join("licenses.txt");
+                if std::fs::write(&file, crate::LICENSES).is_err() || !util::open(&file.to_string_lossy()) {
+                    self.say(tr("Open source licences"), tr("That did not work"));
+                }
+            }
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();

@@ -66,7 +66,6 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.push(None);
             v.push(if t.is_some_and(|t| t.pinned) { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
             v.push(if st.cfg.bar.icons.contains_key(id) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())) });
-            v.push(i(g::HIDE, tr("Hide from the bar"), Act::HideApp(id.clone())));
             if open {
                 v.push(None);
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
@@ -147,6 +146,21 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![line("", if logo { tr("Default") } else { tr("Most viewers") })];
             // 로고는 상징 로고가 있는 멤버만
             v.extend(st.cfg.stella.members().iter().filter(|m| !logo || m.emblem(true).is_some()).map(|m| line(&m.id, &super::bar::name(m))));
+            v
+        }
+        Menu::Calendar => {
+            // 켠 멤버의 일정만 캘린더에 나옴. 맨 위는 모두 켜기
+            let hidden = &st.cfg.stella.hidden;
+            let all = i(if hidden.is_empty() { g::CHECK } else { NONE }, tr("Everyone"), Act::Set(std::rc::Rc::new(|c: &mut smooth_core::config::Config| c.stella.hidden.clear())));
+            let mut v = vec![all, None];
+            v.extend(st.cfg.stella.members().iter().map(|m| {
+                let id = m.id.clone();
+                let f = move |c: &mut smooth_core::config::Config| match c.stella.hidden.iter().position(|x| *x == id) {
+                    Some(k) => drop(c.stella.hidden.remove(k)),
+                    None => c.stella.hidden.push(id.clone()),
+                };
+                i(if hidden.contains(&m.id) { NONE } else { g::CHECK }, &super::bar::name(m), Act::Set(std::rc::Rc::new(f)))
+            }));
             v
         }
         Menu::Power => vec![

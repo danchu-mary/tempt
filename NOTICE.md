@@ -32,6 +32,7 @@ StellaDesk를 위해 2026-12-28부터 다음을 변경했습니다.
 - 2026-12-30: 멤버 사진을 치지직 채널 그림 대신 스텔라리움의 상반신 프로필로 바꾸고, 그림 14개를 `crates/shell/res/profiles`에 넣어 실행 파일에 포함했습니다.
   Windows 점프 목록을 읽는 코드(`core/jump.rs`, `platform/jump.rs`)를 추가했습니다.
 - 2026-12-30: 설치 프로그램의 화면을 꾸몄습니다. 그림은 `installer/art.py`가 로고에서 만들어 `installer/art`에 넣습니다.
+- 2026-12-30: 설치 화면을 Inno Setup의 기본 화면 대신 직접 그린 화면으로 바꿨습니다. 작업 표시줄에서 앱을 가리는 기능을 없앴고, 오픈 소스 라이선스 보기(`crates/shell/res/licenses.txt`)를 넣었습니다.
   그림 속 이름은 Geist와 Paperlogy(둘 다 SIL Open Font License) 글꼴로 그렸고, 글꼴 파일은 저장소에 넣지 않았습니다.
 - 2026-12-29: 캘린더가 .ics 주소 대신 StelLight의 스텔라이브 일정과 Windows 캘린더(`platform/calendar.rs`)를 읽습니다.
 - 프로그램 이름을 Smooth에서 StellaDesk로 바꿨습니다. 표시되는 이름, `stelladesk.exe`, 폴더, 레지스트리 항목, 창 클래스,

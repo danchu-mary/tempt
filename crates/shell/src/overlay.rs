@@ -6,6 +6,7 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
+use smooth_compose::glass::{fade, ui_color};
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
@@ -21,6 +22,7 @@ use windows::core::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
+use windows_numerics::{Vector2, Vector3};
 
 /// Something open on a screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -144,6 +146,9 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
+    /// 섬 사이 빈 곳에 깔리는 그라데이션과, 지금 그려 둔 모습
+    shade: SpriteVisual,
+    shaded: Option<(bool, Edge, smooth_core::color::Color)>,
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
@@ -200,6 +205,9 @@ impl Overlay {
         let (bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         let glow = st.pal.accent;
         let touch = Touch::new(gfx, (620.0 * scale, 150.0 * scale), glow.alpha(0.55))?;
+        let shade = c.CreateSpriteVisual()?;
+        shade.SetOpacity(0.0)?;
+        root.Children()?.InsertAtTop(&shade)?;
         root.Children()?.InsertAtTop(&touch.visual)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
@@ -213,6 +221,8 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             bars,
+            shade,
+            shaded: None,
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
@@ -260,6 +270,36 @@ impl Overlay {
     /// Pixels of the desktop as units of the interface on this screen.
     pub fn desktop_point(&self, sx: i32, sy: i32) -> (f32, f32) {
         self.point(sx - self.m.x, sy - self.m.y)
+    }
+
+    /// 섬 사이 빈 곳의 그라데이션: 가장자리에서 강조색으로 시작해 화면 안쪽으로 사라짐. 막대가 숨으면 같이 숨음
+    fn shade(&mut self, st: &State, motion: Motion) -> Result<()> {
+        let on = st.cfg.look.backdrop && self.side == Side::Here;
+        let now = (on, st.cfg.bar.edge, st.pal.accent);
+        if self.shaded == Some(now) {
+            return Ok(());
+        }
+        let fresh = self.shaded.is_none_or(|s| (s.1, s.2) != (now.1, now.2));
+        let was = self.shaded.replace(now).is_some_and(|s| s.0);
+        if fresh {
+            let c = &self.gfx.compositor;
+            let bottom = st.cfg.bar.edge == Edge::Bottom;
+            let (w, h) = (self.m.w as f32, (layout::STRIP * 2.4 * self.scale).round());
+            self.shade.SetSize(Vector2 { X: w, Y: h })?;
+            self.shade.SetOffset(Vector3 { X: 0.0, Y: if bottom { self.m.h as f32 - h } else { 0.0 }, Z: 0.0 })?;
+            let b = c.CreateLinearGradientBrush()?;
+            b.SetStartPoint(Vector2 { X: 0.0, Y: if bottom { 0.0 } else { 1.0 } })?;
+            b.SetEndPoint(Vector2 { X: 0.0, Y: if bottom { 1.0 } else { 0.0 } })?;
+            for (at, a) in [(0.0, 0.0), (0.55, 0.16), (1.0, 0.5)] {
+                b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(st.pal.accent.alpha(a)))?)?;
+            }
+            self.shade.SetBrush(&b)?;
+        }
+        if on != was || fresh {
+            let time = if on { motion.content_in() } else { motion.depart() };
+            fade(&self.shade, None, if on { 1.0 } else { 0.0 }, time, Duration::ZERO)?;
+        }
+        Ok(())
     }
 
     /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
@@ -348,6 +388,7 @@ impl Overlay {
                 p.1.x = x - p.1.w / 2.0;
             }
         }
+        self.shade(st, motion)?;
         let bottom = st.cfg.bar.edge == Edge::Bottom;
         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -391,7 +432,11 @@ impl Overlay {
                         c.stow()?;
                         s.glass.show()?;
                     } else {
-                        s.glass.pop_in(px(*r, self.scale).center_point(), motion.popover(), 0.93)?;
+                        // 패널에 가려 비켰다가 돌아오는 섬: 가장자리 너머에서 올라옴
+                        let dy = if bottom { 76.0 } else { -76.0 } * self.scale;
+                        c.stow()?;
+                        s.glass.show()?;
+                        c.enter(Away { x: 0.0, y: dy, scale: 0.6 }, motion.emerge(0.7), Duration::ZERO, motion.content_in())?;
                     }
                     self.carriers.push((*i, c));
                     self.bar.push((*i, s));
@@ -752,9 +797,11 @@ impl Overlay {
                 c.enter(Away { x: pull, y: dy, scale: 0.66 - 0.36 * near }, motion.emerge(near), after, motion.content_out())
             } else {
                 // The furthest go first, the last one is where the pointer was.
-                let after = motion.wave((last - f) * 0.4);
+                let after = motion.wave(last - f);
                 longest = longest.max(after);
-                c.leave(Away { x: pull * 0.6, y: dy, scale: 0.72 }, motion.sink(), after, motion.depart())
+                // 나올 때와 같은 만큼: 포인터 쪽으로 모이며 작아지고, 가까운 것이 더 크게 움직임
+                let near = (1.0 - f / 600.0).max(0.0);
+                c.leave(Away { x: pull, y: dy, scale: 0.66 - 0.36 * near }, motion.submerge(near), after, motion.depart())
             };
         }
         longest + motion.depart()
@@ -781,6 +828,7 @@ impl Overlay {
         } else if was == Side::Gone {
             self.wake();
         }
+        let _ = self.shade(st, motion);
         self.mask(st);
     }
     fn wake(&mut self) {

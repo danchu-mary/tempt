@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 /// Something that can be shown in a piece of glass.
 /// 재생이 끊겨도 이만큼은 이어지는 것으로 봄: 영상이 넘어가거나 재생 위치를 옮길 때
-pub const HOLD: Duration = Duration::from_millis(2000);
+pub const HOLD: Duration = Duration::from_millis(6000);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
@@ -78,6 +78,8 @@ pub enum Menu {
     First,
     /// 시작 버튼 로고의 멤버 고르기
     Logo,
+    /// 캘린더에 일정을 보일 멤버 고르기, 여럿
+    Calendar,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -162,7 +164,6 @@ pub enum Act {
     Unpin(String),
     StartPin(String, bool),
     Uninstall(String),
-    HideApp(String),
     ChooseIcon(String),
     /// 지금 언어의 언어 파일을 꺼내서 엶
     EditTexts,
@@ -232,6 +233,8 @@ pub enum Act {
     Update,
     ColorPicker,
     Quit,
+    /// 오픈 소스 라이선스 글을 엶
+    Licenses,
     RestartExplorer,
 }
 
@@ -445,6 +448,12 @@ pub struct State {
     pub day: Date,
     /// 그날 일정 목록을 얼마나 내렸는지
     pub agenda_scroll: f32,
+    /// 휠로 정한 목표. `agenda_scroll`이 그쪽으로 미끄러져 감
+    pub agenda_to: f32,
+    /// 탭을 옮긴 방향: 새 목록이 들어오는 쪽. 오른쪽 탭으로 가면 1
+    pub swipe: f32,
+    /// 다른 패널이 열려 잠시 비켜 둔 설정 창
+    pub parked: Option<(What, isize, smooth_core::Rect)>,
     /// 지워지는 중인 알림과 시작한 때. 번호가 없으면 전부
     pub leaving: Option<(Option<u32>, Instant)>,
     pub month: bool,
@@ -541,6 +550,9 @@ impl State {
             tab: Tab::Notes,
             day: Date::of(now),
             agenda_scroll: 0.0,
+            agenda_to: 0.0,
+            swipe: 1.0,
+            parked: None,
             leaving: None,
             month: true,
             home_at: Island::Pill,
