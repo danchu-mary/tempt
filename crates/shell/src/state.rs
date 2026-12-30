@@ -217,6 +217,8 @@ pub enum Act {
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
+    /// 프로그램을 인수와 함께 실행
+    Run(String, String),
     Reveal(String),
     Copy(String),
     Town(Town),
@@ -404,7 +406,10 @@ pub struct State {
     pub towns: Vec<Town>,
     /// 캘린더에 보일 일정: 스텔라이브 일정과 Windows 캘린더를 합친 것
     pub events: Vec<Event>,
-    pub stella_events: Vec<Event>,
+    /// 오른쪽 클릭 메뉴를 연 앱의 점프 목록
+    pub jump: (String, Vec<os::jump::Jump>),
+    /// 멤버 id와 일정
+    pub stella_events: Vec<(String, Event)>,
     pub system_events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
@@ -509,6 +514,7 @@ impl State {
             schedule: Default::default(),
             schedule_at: None,
             stella_events: vec![],
+            jump: (String::new(), vec![]),
             system_events: vec![],
             logo_tint: None,
             update: Update::default(),
@@ -516,9 +522,9 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
-            tab: Tab::Stash,
+            tab: Tab::Notes,
             day: Date::of(now),
-            month: false,
+            month: true,
             home_at: Island::Pill,
             drafts: Default::default(),
             field: None,
@@ -624,7 +630,8 @@ impl State {
     }
     /// 두 곳의 일정을 시작 순으로 합침
     pub fn merge_events(&mut self) {
-        self.events = self.stella_events.iter().chain(&self.system_events).cloned().collect();
+        let hidden = &self.cfg.stella.hidden;
+        self.events = self.stella_events.iter().filter(|(id, _)| !hidden.contains(id)).map(|(_, e)| e).chain(&self.system_events).cloned().collect();
         self.events.sort_by_key(|e| e.start);
     }
     /// 방송이 스텔라버블을 차지한 동안 재생 중인 음악은 옆의 버블로 감

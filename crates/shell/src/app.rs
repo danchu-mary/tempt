@@ -717,8 +717,10 @@ impl App {
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
+                    self.drop_spare_icons();
                     self.gfx.trim();
                     util::give_back();
+                    util::release_pages();
                 }
             }
             Tick::TrayClick => {
@@ -1828,6 +1830,17 @@ impl App {
             }
         }
     }
+    /// 패널이 닫힌 뒤: 막대에 없는 앱의 아이콘과 미리 보기는 버리고, 다시 필요할 때 읽음
+    fn drop_spare_icons(&mut self) {
+        let st = &self.st;
+        let mut keep: std::collections::HashSet<&str> = st.tasks.iter().map(|t| t.id.as_str()).collect();
+        keep.extend(st.pins().iter().map(|s| s.as_str()));
+        keep.extend(st.cfg.bar.icons.values().map(|s| s.as_str()));
+        keep.extend(st.track.as_ref().map(|t| t.app.as_str()));
+        let senders: Vec<String> = st.notes.iter().map(|n| st.sender(n)).collect();
+        keep.extend(senders.iter().map(|s| s.as_str()));
+        st.icons.borrow_mut().retain(|k, _| keep.contains(k.as_str()) || !(k.starts_with("preview:") || st.app(k).is_some()));
+    }
     /// 음악 버블이 사라지면 거기서 펼쳐진 패널도 닫힘
     fn keep_music_panel(&mut self) {
         if self.panel() == Some(&What::Widget(Island::Music)) && !self.st.side_music() {
@@ -2214,6 +2227,10 @@ impl App {
         if was.stella.live != now.stella.live || was.stella.members != now.stella.members {
             self.st.lives.clear();
             self.later(Tick::Stella, 0);
+        }
+        if was.stella.hidden != now.stella.hidden {
+            self.st.merge_events();
+            self.dirty |= topic::AGENDA;
         }
         if was.stella.schedule != now.stella.schedule || was.stella.members != now.stella.members {
             self.st.schedule.clear();

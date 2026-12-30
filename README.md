@@ -17,42 +17,6 @@ StellaDesk는 [Smooth](https://github.com/fursonek/smooth) 0.6.0(커밋 `f8599a8
 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
 무엇을 바꿨는지는 [NOTICE.md](NOTICE.md)에 적어 두었습니다.
 
-## 멤버
-
-스텔라버블과 멤버 목록의 프로필은 각 스텔라의 치지직 프로필 사진을 1주일 간격으로 불러오며, 로고 14개는 프로그램에 들어 있습니다(`crates/shell/res/emblems`).
-
-| id | 멤버 | | id | 멤버 |
-|---|---|---|---|---|
-| `yuni` | 아야츠노 유니 | | `rin` | 아오쿠모 린 |
-| `huya` | 사키하네 후야 | | `nana` | 하나코 나나 |
-| `hina` | 시라유키 히나 | | `riko` | 유즈하 리코 |
-| `mashiro` | 네네코 마시로 | | `toa` | 시즈키 토아 |
-| `lize` | 아카네 리제 | | `rang` | 코가네 랑 |
-| `tabi` | 아라하시 타비 | | `hiyori` | 하나요 히요리 |
-| `shibuki` | 텐코 시부키 | | `mary` | 토키노 메리 |
-
-채널 주소는 2026-12-28에 치지직 검색으로 확인한 것입니다.
-멤버가 바뀌거나 다른 스트리머를 넣고 싶다면 `%LOCALAPPDATA%\StellaDesk\config.toml`에
-직접 수정하세요.
-
-```toml
-[stella]
-first = "tabi"       # 스텔라버블에 먼저 보일 멤버의 id, 비우면 시청자가 많은 순서
-logo = "tabi"        # 시작 버튼 로고의 멤버 id, 비우면 기본 표식
-live = true          # 방송 여부 확인
-notify = true        # 방송 시작 알림
-over_music = true    # 음악이 재생 중이어도 방송을 먼저 표시
-accent = true        # 시작 버튼 로고에서 강조 색상 가져오기
-schedule = true      # 오늘 일정 표시
-
-[[stella.members]]
-id = "tabi"                                    # 영문·숫자·-·_ 만
-name = "아라하시 타비"                           # StelLight의 일정과 이 이름으로 맞춥니다
-en = "Arahashi Tabi"                           # 영어 이름, 없어도 됩니다
-ja = "荒波子タビ"                               # 일본어 이름, 없어도 됩니다
-channel = "a6c4ddb09cdb160478996007bff35296"   # chzzk.naver.com/ 뒤의 32자
-```
-
 ## 받기
 
 [릴리스 페이지](https://github.com/tabiluv/stella_desk/releases/latest)에서 `StellaDesk-Setup.exe`를 받아 실행하세요. Windows 11 x64용입니다.
@@ -94,13 +58,13 @@ target\release\stelladesk.exe --try
 
 ## 개인 정보
 
-계정이 없고 사용 기록을 수집하지 않습니다.
-인터넷으로 나가는 요청은 아래가 전부이며 모두 끌 수 있습니다.
+계정이 필요하지 않으며, 사용 기록을 수집하지 않습니다.
+네트워크 요청은 아래가 전부이며 모두 끌 수 있습니다.
 
 | | |
 |---|---|
 | 방송 여부 | 1분마다 스텔라별로 치지직(`api.chzzk.naver.com`)의 공개 주소를 읽습니다. 로그인하지 않으며 채널 주소만 보냅니다. *설정 → 스텔라이브*에서 끕니다. |
-| 프로필 사진 | 1주일 간격으로 치지직에서 불러와 `%LOCALAPPDATA%\StellaDesk\stella`에 둡니다. 로고는 프로그램에 들어 있어 불러오지 않습니다. |
+| 프로필 사진 | 기본 스텔라 14명의 프로필과 로고는 프로그램에 들어 있어 불러오지 않습니다. 직접 추가한 멤버만 1주일 간격으로 치지직에서 불러와 `%LOCALAPPDATA%\StellaDesk\stella`에 둡니다. |
 | 일정 | 30분마다 StelLight(`stellight.fans`)의 공개 주소에서 일주일 전부터 한 달 뒤까지의 일정을 읽습니다. 날짜만 보냅니다. *설정 → 날씨 및 캘린더*에서 끕니다. |
 | Windows 캘린더 | 이 PC에서 읽기만 하며 어디에도 보내지 않습니다. *설정 → 날씨 및 캘린더*에서 끕니다. |
 | 새 버전 | 하루에 몇 번 GitHub에서 이 저장소의 새 릴리스를 확인합니다. *설정 → 정보*에서 끕니다. |

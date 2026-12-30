@@ -28,6 +28,30 @@ fn listed(st: &State) -> &[smooth_platform::apps::App] {
         &[]
     }
 }
+/// 모든 앱의 한 줄과 글자 머리말의 높이
+const LIST_ROW: f32 = 42.0;
+const LETTER: f32 = 34.0;
+/// Windows처럼 첫 글자별로 묶은 모든 앱: `#`, A부터 Z, 한글 순
+fn sections(st: &State) -> Vec<(char, Vec<&smooth_platform::apps::App>)> {
+    use smooth_core::jump::{letter, letter_rank};
+    let mut all: Vec<_> = listed(st).iter().map(|a| (letter(&a.name), a)).collect();
+    all.sort_by(|a, b| letter_rank(a.0).cmp(&letter_rank(b.0)).then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase())));
+    let mut out: Vec<(char, Vec<&smooth_platform::apps::App>)> = vec![];
+    for (c, a) in all {
+        match out.last_mut() {
+            Some(last) if last.0 == c => last.1.push(a),
+            _ => out.push((c, vec![a])),
+        }
+    }
+    out
+}
+fn all_apps_height(st: &State) -> f32 {
+    let s = sections(st);
+    if s.is_empty() {
+        return 0.0;
+    }
+    34.0 + s.iter().map(|x| LETTER + x.1.len() as f32 * LIST_ROW).sum::<f32>()
+}
 fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
@@ -42,7 +66,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
     let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
     // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
-    let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
+    let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + LETTER + 4.5 * LIST_ROW };
     let list = 30.0 + pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
     (640.0, (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(ctx.h - 24.0))
 }
@@ -58,10 +82,7 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
-    let list = 30.0
-        + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
-        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
+    let list = 30.0 + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 } + all_apps_height(st);
     ui.out.body = Some((a, list));
 
     let me = foot.cut_left(260.0);
@@ -136,9 +157,24 @@ pub fn body(ui: &mut Ui) {
     if !listed(st).is_empty() {
         ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     }
-    for row in listed(st).chunks(COLS) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id);
+    for (letter, apps) in sections(st) {
+        let head = a.cut_top(LETTER);
+        if ui.p.sees(head) {
+            ui.text(&letter.to_string(), rect(head.x + 14.0, head.y + 6.0, 40.0, LETTER - 8.0), 14.0, 600, c.accent);
+        }
+        for app in apps {
+            let r = a.cut_top(LIST_ROW);
+            let mut q = r.inset(2.0, 1.5);
+            ui.spot(q, &app.name, 11.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+            // 누를 자리만 두고, 보이지 않는 줄은 그리지 않음: 앱이 수백 개일 수 있음
+            if !ui.p.sees(r) {
+                continue;
+            }
+            q.cut_left(10.0);
+            let key = st.cfg.bar.icons.get(&app.id).map_or(app.id.as_str(), |s| s.as_str());
+            ui.picture(&IconRef::App(key.into()), q.cut_left(30.0).center(28.0, 28.0));
+            q.cut_left(12.0);
+            ui.text(&app.name, q, 13.0, 400, c.text);
         }
     }
 }

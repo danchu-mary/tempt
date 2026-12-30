@@ -44,6 +44,10 @@ impl App {
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
+                if let Menu::App(id) = &m {
+                    // 앱이 정한 작업과 최근 항목을 메뉴에 함께 놓음
+                    self.st.jump = (id.clone(), smooth_platform::jump::list(id));
+                }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
             }
             // It must not take the keyboard from whatever the screenshot is for.
@@ -361,6 +365,13 @@ impl App {
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;
+            }
+            Act::Run(target, args) => {
+                self.expect();
+                self.close(false);
+                util::thread("run", move || {
+                    util::run(&target, &args, false);
+                });
             }
             Act::Url(u) => {
                 self.expect();

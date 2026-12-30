@@ -140,6 +140,8 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    /// 글꼴 아이콘
+    Glyph(char, Color),
     /// The mark of Start.
     Mark,
 }
@@ -149,6 +151,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Glyph(a, x), Drawn::Glyph(b, y)) => a == b && x == y,
             (Drawn::Mark, Drawn::Mark) => true,
             _ => false,
         }
@@ -285,9 +288,10 @@ impl<'a, 'p> Ui<'a, 'p> {
         let q = r.h / 2.0;
         self.p.fill(r, q, self.c.track);
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
-        self.p.fill(fill, q, self.c.accent);
+        // 채워진 부분은 따로 움직이는 그림이라 값이 바뀌면 미끄러짐. 아이콘은 그 위에 놓음
+        self.out.sprites.push(Sprite { key: format!("sl:{label}"), r: fill, draw: Drawn::Dot(self.c.accent), magnify: false });
         if let Some(gl) = glyph {
-            self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
+            self.out.sprites.push(Sprite { key: format!("slg:{label}"), r: rect(r.x, r.y, r.h, r.h), draw: Drawn::Glyph(gl, self.c.on_accent), magnify: false });
         }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
@@ -408,6 +412,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Glyph(gl, col) => p.icon(*gl, r, (r.h * 0.44).min(17.0), *col),
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

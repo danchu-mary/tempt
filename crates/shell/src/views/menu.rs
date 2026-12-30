@@ -48,6 +48,17 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
             }
             v.extend(search::place(st, id).map(|(glyph, label, act)| i(glyph, label, act)));
+            // Windows 점프 목록: 앱이 정한 작업, 그다음 최근 항목
+            let jump = Some(&st.jump).filter(|j| j.0 == *id).map(|j| j.1.as_slice()).unwrap_or_default();
+            for recent in [false, true] {
+                let part: Vec<_> = jump.iter().filter(|j| j.recent == recent).collect();
+                if part.is_empty() {
+                    continue;
+                }
+                v.push(None);
+                v.push(Some(Item { glyph: QUESTION, label: if recent { tr("Recent") } else { tr("Tasks") }.into(), act: Act::None, bad: false }));
+                v.extend(part.into_iter().map(|j| i(if recent { g::FILE } else { NONE }, &j.title, Act::Run(j.target.clone(), j.args.clone()))));
+            }
             if windows > 1 {
                 // The way to them without a mouse to hover with.
                 v.push(i(g::APPS, tr("All windows"), Act::Windows(id.clone())));

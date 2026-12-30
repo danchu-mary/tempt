@@ -161,12 +161,15 @@ pub struct Stella {
     pub accent: bool,
     /// 오늘 일정 표시
     pub schedule: bool,
+    /// 캘린더에서 일정을 숨길 멤버 id. 비면 모두 보임
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
     /// 비면 기본 멤버 목록
     pub members: Vec<crate::stella::Member>,
 }
 impl Default for Stella {
     fn default() -> Self {
-        Self { first: String::new(), logo: String::new(), live: true, notify: true, over_music: true, accent: true, schedule: true, members: vec![] }
+        Self { first: String::new(), logo: String::new(), live: true, notify: true, over_music: true, accent: true, schedule: true, hidden: vec![], members: vec![] }
     }
 }
 impl Stella {

@@ -237,6 +237,18 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Schedule"));
             l.toggle(tr("Today's schedule"), tr("Shown for members who are not on air. From StelLight"), cfg.stella.schedule, |c| c.stella.schedule ^= true);
+            if cfg.stella.schedule {
+                l.section(tr("Members in the calendar"));
+                for m in &members {
+                    let id = m.id.clone();
+                    let on = !cfg.stella.hidden.contains(&id);
+                    let f = move |c: &mut Config| match c.stella.hidden.iter().position(|x| *x == id) {
+                        Some(i) => drop(c.stella.hidden.remove(i)),
+                        None => c.stella.hidden.push(id.clone()),
+                    };
+                    l.switch(&super::bar::name(m), "", on, Act::Set(Rc::new(f)));
+                }
+            }
             l.section(tr("Start button"));
             l.select(tr("Logo on the Start button"), "", &named(&cfg.stella.logo, tr("Default")), widest, Menu::Logo);
             if !cfg.stella.logo.is_empty() {

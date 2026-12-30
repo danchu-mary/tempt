@@ -14,28 +14,41 @@ const LIST: f32 = 186.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
-    [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    // 알림이 먼저
+    [(h.notifications, Tab::Notes), (h.todo, Tab::Todo), (h.stash, Tab::Stash)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
 }
 /// The tab on show; the chosen one may have been switched off.
 fn tab(st: &State) -> Option<Tab> {
     let t = tabs(st);
     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
 }
-fn weeks(st: &State) -> usize {
-    if !st.month {
+fn weeks(st: &State, month: bool) -> usize {
+    if !month {
         return 1;
     }
     let first = smooth_core::date::Date::new(st.day.y, st.day.m, 1);
     let start = first.week_start(st.cfg.general.week_starts_monday);
     ((first.days() - start.days()) as usize + first.month_len() as usize).div_ceil(7)
 }
-fn agenda_height(st: &State) -> f32 {
-    let n = st.agenda(st.day).len();
-    if n == 0 {
-        40.0
-    } else {
-        n.min(4) as f32 * 40.0
+/// 달력 한 주의 높이
+const WEEK: f32 = 42.0;
+/// 달력 아래 일정 줄 수: 없어도 안내 한 줄
+fn agenda_rows(st: &State) -> usize {
+    st.agenda(st.day).len().clamp(1, 4)
+}
+fn calendar_height(weeks: usize, rows: usize) -> f32 {
+    34.0 + 22.0 + weeks as f32 * WEEK + 8.0 + rows as f32 * 40.0 + 8.0 + 40.0
+}
+/// 주어진 높이에 들어가는 달력: 한 달 전체인지와 일정 줄 수. 모자라면 일정 줄부터 줄이고, 그래도 모자라면 한 주만
+fn fit(st: &State, room: f32) -> (bool, usize) {
+    let rows = agenda_rows(st);
+    if st.month {
+        let w = weeks(st, true);
+        if let Some(n) = (1..=rows).rev().find(|n| calendar_height(w, *n) <= room + 0.5) {
+            return (true, n);
+        }
     }
+    (false, (1..=rows).rev().find(|n| calendar_height(1, *n) <= room + 0.5).unwrap_or(1))
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -50,10 +63,12 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if tab(st).is_some() {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
+    let most = ctx.h - 24.0;
     if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+        let (month, rows) = fit(st, most - y - (PAD - 4.0));
+        y += calendar_height(weeks(st, month), rows) + PAD - 4.0;
     }
-    (W, y.min(ctx.h - 24.0))
+    (W, y.min(most))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -268,7 +283,7 @@ fn row_height(t: Tab) -> f32 {
     match t {
         Tab::Stash => 46.0,
         Tab::Todo => 36.0,
-        Tab::Notes => 62.0,
+        Tab::Notes => 88.0,
     }
 }
 pub fn ago(st: &State, utc: i64) -> String {
@@ -336,18 +351,30 @@ pub fn body(ui: &mut Ui) {
             }
         }
         Tab::Notes => {
+            // Windows 알림 센터처럼: 카드마다 위에 앱과 시각, 아래에 제목과 내용
             for n in &st.notes {
-                let mut r = a.cut_top(h);
-                let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
-                ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
-                r.cut_left(8.0);
-                ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
-                r.cut_left(10.0);
-                ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
-                ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
-                let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
-                ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
+                let card = a.cut_top(h).inset(0.0, 3.0);
+                ui.p.fill(card, 10.0, c.card);
+                ui.spot(card, &format!("{}: {}. {}", n.app, n.title, n.body), 10.0, Act::NoteOpen(n.id));
+                let mut r = card.inset(12.0, 0.0);
+                let mut top = rect(r.x, card.y + 7.0, r.w, 20.0);
+                let app = if n.aumid.is_empty() { IconRef::Glyph(g::BELL) } else { IconRef::App(st.sender(n)) };
+                ui.picture(&app, top.cut_left(16.0).center(16.0, 16.0));
+                top.cut_left(8.0);
+                ui.icon_button(rect(card.right() - 30.0, card.y + 4.0, 26.0, 26.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+                top.cut_right(22.0);
+                let when = ago(st, n.at);
+                let w = ui.p.measure(&when, 11.5, 400) + 4.0;
+                ui.right(&when, top.cut_right(w), 11.5, 400, c.faint);
+                ui.text(&n.app, top, 11.5, 400, c.dim);
+                if n.face.is_some() {
+                    ui.sender(n, r.cut_right(40.0).center(36.0, 36.0).offset(0.0, 12.0));
+                    r.cut_right(8.0);
+                }
+                let title = if n.title.is_empty() { &n.app } else { &n.title };
+                ui.text(title, rect(r.x, card.y + 29.0, r.w, 20.0), 13.0, 600, c.text);
+                let body = n.body.replace('\n', " ");
+                ui.p.text(&body, rect(r.x, card.y + 48.0, r.w, 30.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
@@ -356,10 +383,11 @@ pub fn body(ui: &mut Ui) {
 
 fn calendar(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
+    let (whole, shown) = fit(st, a.h + 4.0);
     let monday = st.cfg.general.week_starts_monday;
     let today = st.today();
     let mut head = a.cut_top(34.0);
-    let step = |n: i64| Act::Day(if st.month { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
+    let step = |n: i64| Act::Day(if whole { st.day.add_months(n as i32) } else { st.day.add(n * 7) });
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Later"), step(1));
     ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, tr("Earlier"), step(-1));
     if st.day != today {
@@ -372,16 +400,16 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
     ui.text(&title, t, 14.0, 600, c.text);
 
-    let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
+    let first = if whole { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
         ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
     }
-    for week in 0..weeks(st) {
-        for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
+    for week in 0..weeks(st, whole) {
+        for (i, r) in a.cut_top(WEEK).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
-            let q = r.center(36.0, 36.0);
+            let q = r.center(38.0, 38.0);
             if on {
                 ui.p.fill(q, 12.0, c.accent);
             } else if d == today {
@@ -389,12 +417,12 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             }
             let col = if on {
                 c.on_accent
-            } else if st.month && d.m != st.day.m {
+            } else if whole && d.m != st.day.m {
                 c.faint
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 14.0, 600, col);
             for k in 0..st.agenda(d).len().min(3) {
                 let n = st.agenda(d).len().min(3) as f32;
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });
@@ -407,7 +435,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     if list.is_empty() {
         ui.text(tr("Nothing planned"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.dim);
     }
-    for (i, (start, end, title, place, own)) in list.iter().take(4).enumerate() {
+    for (i, (start, end, title, place, own)) in list.iter().take(shown).enumerate() {
         let mut r = a.cut_top(40.0).inset(0.0, 2.0);
         ui.p.fill(r, 11.0, c.card);
         let all_day = end - start >= 86400 || minutes(*start) == 0 && (own.is_some() || end > start && minutes(*end) == 0);
@@ -419,8 +447,8 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }
-        if i == 3 && list.len() > 4 {
-            ui.right(&format!("+{}", list.len() - 4), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
+        if i + 1 == shown && list.len() > shown {
+            ui.right(&format!("+{}", list.len() - shown), r.cut_right(34.0).inset(6.0, 0.0), 12.0, 600, c.dim);
         }
         let w = ui.p.measure(title, 13.0, 400).min(r.w);
         ui.text(title, r, 13.0, 400, if past { c.dim } else { c.text });

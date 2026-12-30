@@ -177,7 +177,11 @@ pub fn face(ui: &Ui, m: &Member, r: Rect) {
         return;
     }
     match ui.st.icon(&m.picture()) {
-        Some(b) => ui.p.image(&b, r, r.h / 2.0, 1.0),
+        Some(b) => {
+            // 상반신 프로필은 바탕이 투명함
+            ui.p.fill(r, r.h / 2.0, ui.c.track);
+            ui.p.image(&b, r, r.h / 2.0, 1.0);
+        }
         None => {
             ui.p.fill(r, r.h / 2.0, ui.c.track);
             let l: String = name(m).chars().next().unwrap_or('?').to_uppercase().collect();
@@ -438,7 +442,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             Some(b) => Drawn::Icon(b, 1.0),
             None => ui.st.icon(crate::icons::MARK).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
         };
-        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, magnify: true });
+        // 로고는 둘레에 여백이 있어 앱 아이콘보다 크게 놓음
+        let big = (icon * 1.3).min(SLOT - 6.0);
+        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(big, big), draw, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Power));
         s.pic = Some(START.into());

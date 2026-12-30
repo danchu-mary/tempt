@@ -397,6 +397,13 @@ pub fn give_back() {
     }
 }
 
+/// 쓰지 않는 메모리 쪽을 시스템에 돌려줌. 다시 쓰이면 Windows가 도로 가져옴
+pub fn release_pages() {
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -199,7 +199,16 @@ impl Motion {
     }
     /// Going back over it.
     pub fn sink(&self) -> Option<Spring> {
-        self.spring(24.0, 1.0)
+        // 숨는 모습이 보이도록 천천히
+        self.spring(14.0, 1.0)
+    }
+    /// 가장자리 너머로 내려가며 흐려지는 시간
+    pub fn depart(&self) -> Duration {
+        self.time(280.0)
+    }
+    /// 메뉴와 드롭다운이 펼쳐지는 시간
+    pub fn unfold(&self) -> Duration {
+        self.time(210.0)
     }
     /// When the wave that starts at the pointer gets `far` away from it.
     pub fn wave(&self, far: f32) -> Duration {

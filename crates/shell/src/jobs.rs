@@ -58,7 +58,7 @@ pub enum Msg {
     Lives(Vec<(String, smooth_core::stella::Live)>),
     /// StelLight가 알려 준 멤버별 오늘 일정
     /// 멤버별 오늘 일정, 캘린더에 놓을 앞뒤 일정
-    Plans(std::collections::BTreeMap<String, smooth_core::stella::Plan>, Vec<Event>),
+    Plans(std::collections::BTreeMap<String, smooth_core::stella::Plan>, Vec<(String, Event)>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -400,14 +400,15 @@ pub fn plans(link: &Link, members: Vec<smooth_core::stella::Member>) {
                 let m = members.iter().find(|m| m.name == b.name)?;
                 let day = Date::new(b.day.0 as i32, b.day.1 as u8, b.day.2 as u8);
                 let title = format!("{}: {}", crate::views::bar::name(m), b.plan.title);
-                Some(match b.plan.at {
+                let e = match b.plan.at {
                     // 한국 시각을 이 PC의 시각으로
                     Some(at) => {
                         let start = to_local(day.at(at as i64) - 9 * 3600);
                         Event { title, place: b.plan.note.clone(), start, end: start + 3600, all_day: false }
                     }
                     None => Event { title, place: b.plan.note.clone(), start: day.at(0), end: day.at(0) + 86400, all_day: true },
-                })
+                };
+                Some((m.id.clone(), e))
             })
             .collect();
         link.send(Msg::Plans(plans(&members, &of_today), events));

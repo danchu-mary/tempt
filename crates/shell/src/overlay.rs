@@ -391,7 +391,7 @@ impl Overlay {
                         c.stow()?;
                         s.glass.show()?;
                     } else {
-                        s.glass.pop_in(px(*r, self.scale).center_point(), motion.popover())?;
+                        s.glass.pop_in(px(*r, self.scale).center_point(), motion.popover(), 0.93)?;
                     }
                     self.carriers.push((*i, c));
                     self.bar.push((*i, s));
@@ -442,8 +442,13 @@ impl Overlay {
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
-                    let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
-                    s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)?;
+                    // 메뉴와 드롭다운은 누른 곳에서 더 크게 펼쳐짐
+                    let (time, small) = match &p.what {
+                        What::Switcher => (motion.popover().mul_f32(0.6), 0.93),
+                        What::Menu(_) => (motion.unfold(), 0.8),
+                        _ => (motion.popover(), 0.93),
+                    };
+                    s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time, small)?;
                     *slot = Some(s);
                 }
                 (Some(_), None) => {
@@ -749,10 +754,10 @@ impl Overlay {
                 // The furthest go first, the last one is where the pointer was.
                 let after = motion.wave((last - f) * 0.4);
                 longest = longest.max(after);
-                c.leave(Away { x: pull * 0.6, y: dy, scale: 0.72 }, motion.sink(), after, motion.popover())
+                c.leave(Away { x: pull * 0.6, y: dy, scale: 0.72 }, motion.sink(), after, motion.depart())
             };
         }
-        longest + motion.popover()
+        longest + motion.depart()
     }
 
     /// Step aside, or come back. `from`: where along the bar the pointer is, if it is on this screen.
