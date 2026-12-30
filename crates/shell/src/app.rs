@@ -515,7 +515,7 @@ impl App {
             self.cancel(Tick::Stats);
         }
         // The second hand: a running timer, or a song that is being looked at.
-        let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
+        let home = self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Widget(Island::Music)));
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
@@ -525,7 +525,7 @@ impl App {
             self.after(Tick::Second, 1000);
         }
         // 가사: 줄이 넘어가는 동안은 매 장면, 그 밖에는 다음 줄이 시작할 때
-        let music = home || self.shown.panel.as_ref().is_some_and(|p| p.what == What::Widget(Island::Music));
+        let music = home;
         let wait = self.st.track.as_ref().filter(|t| music && t.playing && !self.st.lyrics.1.is_empty()).map(|t| crate::views::home::lyrics_wait(&self.st.lyrics.1, t.now()));
         match wait {
             Some(ms) => self.after(Tick::Lyrics, ms),
@@ -568,7 +568,7 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Widget(Island::Music))) { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -948,7 +948,7 @@ impl App {
     }
 }
 /// 재생이 끊겨도 이만큼은 이어지는 것으로 봄
-const HOLD: Duration = Duration::from_millis(1500);
+const HOLD: Duration = crate::state::HOLD;
 impl App {
     /// 재생 중인 것을 화면에 반영. 표시를 껐으면 아무것도 없는 것으로 봄
     fn show_playing(&mut self) {
@@ -958,13 +958,20 @@ impl App {
         st.players = if on { st.heard.1.clone() } else { vec![] };
         // 다음 영상으로 넘어가거나 재생 위치를 옮기면 재생이 잠깐 끊긴 것으로 알려짐.
         // 그때마다 버블이 사라졌다 나타나지 않게, 조금 기다려 보고 정말 끝났을 때만 반영함
-        let fresh = st.played.is_some_and(|p| p.elapsed() < HOLD);
+        let was = st.track.as_ref().is_some_and(|t| t.playing);
         if t.as_ref().is_some_and(|t| t.playing) {
-            st.played = Some(Instant::now());
-        } else if on && fresh {
-            self.later(Tick::Playing, HOLD.as_millis() as u64 + 20);
-            if t.is_none() && self.st.track.is_some() {
-                return;
+            st.dropped = None;
+        } else if on && (was || st.dropped.is_some()) {
+            // 끊긴 때부터 잰다. 그 안에 다시 이어지면 아무 일도 없던 것
+            let since = *st.dropped.get_or_insert_with(Instant::now);
+            if since.elapsed() < HOLD {
+                let left = HOLD.saturating_sub(since.elapsed()).as_millis() as u64 + 20;
+                self.later(Tick::Playing, left);
+                if t.is_none() {
+                    return;
+                }
+            } else {
+                st.dropped = None;
             }
         }
         let st = &mut self.st;

@@ -20,6 +20,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Something that can be shown in a piece of glass.
+/// 재생이 끊겨도 이만큼은 이어지는 것으로 봄: 영상이 넘어가거나 재생 위치를 옮길 때
+pub const HOLD: Duration = Duration::from_millis(2000);
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Island(Island),
@@ -379,8 +382,8 @@ pub struct State {
     /// Windows가 알려 준 그대로. 표시를 껐으면 `track`과 `players`는 비어 있음
     pub heard: (Option<os::media::Track>, Vec<os::media::Player>),
     /// 가사를 물어본 노래(제목과 가수)와 받은 가사. 아직 안 왔거나 없으면 빈 목록
-    /// 재생 중이라고 마지막으로 들은 때
-    pub played: Option<Instant>,
+    /// 재생이 끊겼다고 들은 때. 곧 다시 이어지는지 보는 동안만 있음
+    pub dropped: Option<Instant>,
     pub lyrics: ((String, String), Vec<smooth_core::lyrics::Line>),
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -492,7 +495,7 @@ impl State {
             track: None,
             players: vec![],
             heard: (None, vec![]),
-            played: None,
+            dropped: None,
             lyrics: Default::default(),
             cover: None,
             levels: Default::default(),
@@ -655,7 +658,7 @@ impl State {
     }
     /// 재생 중인지. 방금까지 재생했으면 잠깐 끊겨도 재생 중으로 봄
     pub fn playing(&self) -> bool {
-        self.track.as_ref().is_some_and(|t| t.playing || self.played.is_some_and(|p| p.elapsed() < Duration::from_millis(1500)))
+        self.track.as_ref().is_some_and(|t| t.playing || self.dropped.is_some_and(|d| d.elapsed() < HOLD))
     }
     /// 막대에 놓을 섬의 순서: 설정한 순서에 음악 버블을 더함
     pub fn order(&self) -> Vec<Island> {
